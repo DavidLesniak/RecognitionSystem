@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 import numpy as np
 
+from scene_analysis import SceneAnalyzer
 from classifier_adapter import ClassifierAdapter, V3_MODEL
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
 from modul_weryfikacji.v3.ocena_predykcji_v3 import evaluate_prediction
@@ -184,6 +185,12 @@ class ImageViewer:
         self.root = root
         self.image = self.result = self.source_path = self.applied_settings = None
         self.source_sha256 = None
+        self.scene = None
+        self.signs = []
+        self.selected_sign = None
+        self.scene_analyzer = SceneAnalyzer()
+        self.scene_future = None
+        self.scene_job = None
         self.photo = None
         self.future = None
         self.executor = ThreadPoolExecutor(max_workers=1)
@@ -205,6 +212,15 @@ class ImageViewer:
         content = ttk.Frame(root, padding=16, style="Workspace.TFrame")
         content.pack(fill="both", expand=True)
         ttk.Label(content, text="Rozpoznawanie znaków drogowych", style="Title.TLabel").pack(anchor="w")
+        toolbar = ttk.Frame(content, style="Workspace.TFrame")
+        toolbar.pack(fill="x", pady=(8, 0))
+        self.mode = tk.StringVar(value="Całe zdjęcie")
+        self.mode_box = ttk.Combobox(toolbar, textvariable=self.mode, state="readonly",
+                                     values=("Całe zdjęcie", "Pojedynczy znak"), width=18)
+        self.mode_box.pack(side="left")
+        self.mode_box.bind("<<ComboboxSelected>>", lambda event: self.activate_mode())
+        self.detect_button = ttk.Button(toolbar, text="Wykryj znaki", command=self.detect_scene)
+        self.detect_button.pack(side="left", padx=8)
         review = ttk.Frame(content, style="Workspace.TFrame")
         review.pack(fill="both", expand=True, pady=(12, 0))
         review.columnconfigure(0, weight=6, uniform="review")
@@ -221,6 +237,8 @@ class ImageViewer:
 
         sidebar = ttk.Frame(review, style="Workspace.TFrame")
         sidebar.grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        self.crop_preview = ttk.Label(sidebar, anchor="center")
+        self.crop_preview.pack(fill="x")
         self.open_button = ttk.Button(sidebar, text="Wybierz zdjęcie", command=self.choose_image)
         self.open_button.pack(anchor="w")
         self.info = tk.StringVar(value="Wybierz zdjęcie, aby rozpocząć.")
@@ -315,6 +333,10 @@ class ImageViewer:
 
     def set_busy(self, busy):
         self.open_button.configure(state="disabled" if busy else "normal")
+        self.mode_box.configure(state="disabled" if busy or self.scene_future else "readonly")
+        self.detect_button.configure(state="normal" if self.scene is not None and self.mode.get() == "Całe zdjęcie" and not busy and not self.scene_future else "disabled")
+        if self.scene_future:
+            self.open_button.configure(state="disabled")
         enabled = self.image is not None
         for widget in self.widgets:
             widget.configure(state="normal" if enabled else "disabled")
@@ -386,11 +408,69 @@ class ImageViewer:
         except (OSError, ValueError, cv2.error) as error:
             messagebox.showerror("Błąd odczytu", str(error), parent=self.root)
             return
-        self.image, self.source_path = image, Path(path)
+        self.scene, self.source_path = image, Path(path)
         self.source_sha256 = hashlib.sha256(data).hexdigest()
         height, width = image.shape[:2]
         self.info.set(f"Plik: {self.source_path.name}  |  Wymiary: {width} × {height} px")
+        self.activate_mode()
+
+    def activate_mode(self):
+        if self.future is not None or self.scene_future is not None:
+            return
+        if self.edit_job:
+            self.root.after_cancel(self.edit_job)
+            self.edit_job = None
+        self.signs = []
+        self.selected_sign = None
+        self.clear_classification()
+        self.crop_preview.configure(image="")
+        self.image = self.scene if self.mode.get() == "Pojedynczy znak" else None
+        self.result = None
+        if self.image is not None:
+            self.reset()
+        else:
+            self.render_preview()
+            self.status.set("Wybierz zdjęcie ulicy, a następnie kliknij „Wykryj znaki”.")
+            self.set_busy(False)
+
+    def detect_scene(self):
+        if self.scene is None or self.scene_future or self.future:
+            return
+        self.activate_mode()
+        self.status.set("Wykrywanie i klasyfikacja znaków…")
+        self.scene_future = self.classification_executor.submit(
+            self.scene_analyzer.analyze, self.scene, self.classify_image)
+        self.set_busy(True)
+        self.scene_job = self.root.after(60, self.finish_scene)
+
+    def finish_scene(self):
+        if not self.scene_future.done():
+            self.scene_job = self.root.after(60, self.finish_scene)
+            return
+        future, self.scene_future = self.scene_future, None
+        self.scene_job = None
+        self.set_busy(False)
+        try:
+            self.signs = future.result()
+        except Exception as error:
+            self.status.set(f"Błąd analizy zdjęcia: {error}")
+            return
+        if self.signs:
+            self.select_sign(0)
+        else:
+            self.status.set("Nie wykryto znaków na zdjęciu.")
+
+    def select_sign(self, index):
+        if self.future or self.scene_future:
+            return
+        sign = self.signs[index]
+        left, top, right, bottom = sign.box
+        self.selected_sign = index
+        self.image = self.scene[top:bottom, left:right].copy()
         self.reset()
+        self.decision_panel.show_result(sign.prediction, sign.assessment,
+                                        self.classifier.class_names, self.sign_labels)
+        self.status.set(f"Znak {index + 1} z {len(self.signs)} · pewność detekcji YOLO {sign.confidence:.1%}")
 
     def reset(self):
         if self.image is None or self.future is not None:
@@ -458,11 +538,28 @@ class ImageViewer:
         if self.resize_job is not None:
             self.root.after_cancel(self.resize_job)
             self.resize_job = None
-        image = self.result
+        scene_mode = self.mode.get() == "Całe zdjęcie"
+        image = self.scene if scene_mode else self.result
+        if scene_mode and self.result is not None:
+            crop = make_preview(self.result, 220, 100)
+            self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
+            self.crop_preview.configure(image=self.crop_photo)
         if image is None:
             return
         preview = make_preview(image, max(1, self.preview.winfo_width() - 12),
                                max(1, self.preview.winfo_height() - 12))
+        if scene_mode and self.signs:
+            preview = preview.copy()
+            scale_x = preview.shape[1] / image.shape[1]
+            scale_y = preview.shape[0] / image.shape[0]
+            for index, sign in enumerate(self.signs):
+                left, top, right, bottom = sign.box
+                start = round(left * scale_x), round(top * scale_y)
+                end = round(right * scale_x), round(bottom * scale_y)
+                color = (90, 230, 120) if index == self.selected_sign else (255, 190, 40)
+                cv2.rectangle(preview, start, end, color, 2)
+                cv2.putText(preview, str(index + 1), (start[0], max(16, start[1])),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         success, encoded = cv2.imencode(".png", preview)
         if not success:
             raise ValueError("Nie można przygotować podglądu.")
@@ -490,6 +587,8 @@ class ImageViewer:
             return
         metadata = experiment_metadata(self.source_path.name, self.source_sha256,
                                        self.result, self.applied_settings)
+        if self.selected_sign is not None:
+            metadata["source_box_xyxy"] = self.signs[self.selected_sign].box
         try:
             save_experiment(path, self.result, metadata)
         except (OSError, ValueError, cv2.error) as error:
@@ -499,7 +598,7 @@ class ImageViewer:
         self.status.set(f"Zapisano: {path.name} i {metadata_path.name}")
 
     def close(self):
-        for job in (self.edit_job, self.resize_job, self.classification_job):
+        for job in (self.scene_job, self.edit_job, self.resize_job, self.classification_job):
             if job is not None:
                 self.root.after_cancel(job)
         self.executor.shutdown(wait=False, cancel_futures=True)
