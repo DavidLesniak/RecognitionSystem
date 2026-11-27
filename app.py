@@ -235,6 +235,17 @@ class ImageViewer:
         self.preview.grid(row=0, column=0, sticky="nsew")
         self.preview.bind("<Configure>", self.schedule_preview)
 
+        self.preview.bind("<Button-1>", self.select_at_pointer)
+        self.strip = tk.Canvas(panel, height=72, highlightthickness=0, background=SURFACE)
+        self.strip.grid(row=1, column=0, sticky="ew")
+        self.strip_bar = ttk.Scrollbar(panel, orient="horizontal", command=self.strip.xview)
+        self.strip.configure(xscrollcommand=self.strip_bar.set)
+        self.strip_bar.grid(row=2, column=0, sticky="ew")
+        self.thumb_photos = []
+        self.thumbnail_widgets = []
+        self.preview_size = None
+        self.refresh_strip()
+
         sidebar = ttk.Frame(review, style="Workspace.TFrame")
         sidebar.grid(row=0, column=1, sticky="ew", padx=(8, 0))
         self.crop_preview = ttk.Label(sidebar, anchor="center")
@@ -422,6 +433,7 @@ class ImageViewer:
             self.edit_job = None
         self.signs = []
         self.selected_sign = None
+        self.refresh_strip()
         self.clear_classification()
         self.crop_preview.configure(image="")
         self.image = self.scene if self.mode.get() == "Pojedynczy znak" else None
@@ -455,10 +467,51 @@ class ImageViewer:
         except Exception as error:
             self.status.set(f"Błąd analizy zdjęcia: {error}")
             return
+        self.refresh_strip()
         if self.signs:
             self.select_sign(0)
         else:
             self.status.set("Nie wykryto znaków na zdjęciu.")
+
+    def refresh_strip(self):
+        self.strip.delete("all")
+        for button in self.thumbnail_widgets:
+            button.destroy()
+        self.thumbnail_widgets.clear()
+        self.thumb_photos.clear()
+        self.strip.grid_remove()
+        self.strip_bar.grid_remove()
+        if not self.signs:
+            return
+        self.strip.grid()
+        self.strip_bar.grid()
+        x = 0
+        for index, sign in enumerate(self.signs):
+            left, top, right, bottom = sign.box
+            crop = make_preview(self.scene[top:bottom, left:right], 65, 40)
+            photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
+            self.thumb_photos.append(photo)
+            button = ttk.Button(self.strip, image=photo, text=f"{index + 1} · {sign.prediction.class_name}",
+                                compound="top", command=lambda i=index: self.select_sign(i))
+            self.thumbnail_widgets.append(button)
+            self.strip.create_window(x, 2, anchor="nw", window=button)
+            x += max(65, button.winfo_reqwidth()) + 6
+        self.strip.configure(scrollregion=(0, 0, x, 72))
+        self.strip.xview_moveto(0)
+
+    def select_at_pointer(self, event):
+        if not self.signs or not self.preview_size:
+            return
+        width, height = self.preview_size
+        x = (event.x - (self.preview.winfo_width() - width) / 2) * self.scene.shape[1] / width
+        y = (event.y - (self.preview.winfo_height() - height) / 2) * self.scene.shape[0] / height
+        matches = []
+        for index, sign in enumerate(self.signs):
+            left, top, right, bottom = sign.box
+            if left <= x < right and top <= y < bottom:
+                matches.append(((right - left) * (bottom - top), index))
+        if matches:
+            self.select_sign(min(matches)[1])
 
     def select_sign(self, index):
         if self.future or self.scene_future:
@@ -466,6 +519,8 @@ class ImageViewer:
         sign = self.signs[index]
         left, top, right, bottom = sign.box
         self.selected_sign = index
+        for i, button in enumerate(self.thumbnail_widgets):
+            button.configure(style="Primary.TButton" if i == index else "TButton")
         self.image = self.scene[top:bottom, left:right].copy()
         self.reset()
         self.decision_panel.show_result(sign.prediction, sign.assessment,
@@ -548,6 +603,7 @@ class ImageViewer:
             return
         preview = make_preview(image, max(1, self.preview.winfo_width() - 12),
                                max(1, self.preview.winfo_height() - 12))
+        self.preview_size = preview.shape[1], preview.shape[0]
         if scene_mode and self.signs:
             preview = preview.copy()
             scale_x = preview.shape[1] / image.shape[1]
