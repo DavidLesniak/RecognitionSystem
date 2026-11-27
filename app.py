@@ -29,12 +29,12 @@ DECISION_COLORS = {
 }
 NO_PREDICTION = "Kliknij „Klasyfikuj zdjęcie”, aby zobaczyć wynik."
 SIGN_LABELS_PATH = V3_MODEL.with_name("etykiety_znaki.csv")
-WORKSPACE = "#edf2f7"
-SURFACE = "#ffffff"
-INK = "#17283d"
-MUTED = "#43546a"
-EDGE = "#d4deea"
-ACCENT = "#2059bd"
+WORKSPACE = "#0c1523"
+SURFACE = "#152436"
+INK = "#edf5fc"
+MUTED = "#acc1d4"
+EDGE = "#33495e"
+ACCENT = "#176686"
 
 
 def read_image(path):
@@ -81,27 +81,31 @@ def configure_styles(root):
     style.configure("TLabelframe", background=SURFACE, bordercolor=EDGE,
                     lightcolor=SURFACE, darkcolor=SURFACE, relief="solid")
     style.configure("TLabelframe.Label", background=SURFACE, foreground=INK, font=("Segoe UI", 11, "bold"))
-    style.configure("Preview.TLabel", background="#f4f7fb", foreground=MUTED, font=("Segoe UI", 11))
-    style.configure("FilterValue.TLabel", background="#f2f5f8", foreground=INK,
+    style.configure("Preview.TLabel", background="#101c2b", foreground=MUTED, font=("Segoe UI", 11))
+    style.configure("FilterValue.TLabel", background="#213449", foreground=INK,
                     padding=(4, 2), font=("Segoe UI", 9, "bold"))
     style.configure("Muted.TLabel", foreground=MUTED)
     style.configure("TCheckbutton", background=SURFACE, foreground=INK)
     style.map("TCheckbutton", background=[("active", SURFACE), ("disabled", SURFACE)])
-    style.configure("TCombobox", padding=(4, 2))
+    style.configure("TCombobox", padding=(4, 2), arrowcolor=INK)
+    style.map("TCombobox", fieldbackground=[("readonly", SURFACE)], foreground=[("readonly", INK)])
+    style.configure("TNotebook", background=WORKSPACE, borderwidth=0)
+    style.configure("TNotebook.Tab", padding=(15, 6), background=SURFACE, foreground=MUTED)
+    style.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", "#ffffff")])
     style.configure("TButton", padding=(9, 5), foreground=INK, background=SURFACE,
                     bordercolor=EDGE, lightcolor=SURFACE, darkcolor=SURFACE, focuscolor=ACCENT)
-    style.map("TButton", background=[("disabled", "#f1f5f9"), ("pressed", "#dbe7f8"),
-                                     ("active", "#e5eefb")],
+    style.map("TButton", background=[("disabled", "#192738"), ("pressed", "#25445a"),
+                                     ("active", "#27455d")],
               foreground=[("disabled", "#6e7f95")])
-    style.configure("Primary.TButton", font=("Segoe UI", 9, "bold"), foreground=SURFACE,
+    style.configure("Primary.TButton", font=("Segoe UI", 9, "bold"), foreground="#ffffff",
                     background=ACCENT, bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT,
                     focuscolor=SURFACE)
     style.map("Primary.TButton",
-              background=[("disabled", "#dce6f5"), ("pressed", "#133c88"), ("active", "#184da7")],
+              background=[("disabled", "#253548"), ("pressed", "#133c88"), ("active", "#184da7")],
               foreground=[("disabled", "#536a89")],
-              bordercolor=[("disabled", "#dce6f5"), ("pressed", "#133c88"), ("active", "#184da7")],
-              lightcolor=[("disabled", "#dce6f5"), ("pressed", "#133c88"), ("active", "#184da7")],
-              darkcolor=[("disabled", "#dce6f5"), ("pressed", "#133c88"), ("active", "#184da7")])
+              bordercolor=[("disabled", "#253548"), ("pressed", "#133c88"), ("active", "#184da7")],
+              lightcolor=[("disabled", "#253548"), ("pressed", "#133c88"), ("active", "#184da7")],
+              darkcolor=[("disabled", "#253548"), ("pressed", "#133c88"), ("active", "#184da7")])
 
 
 class DecisionPanel(ttk.LabelFrame):
@@ -128,11 +132,11 @@ class DecisionPanel(ttk.LabelFrame):
         self.values = {}
         for column, title in enumerate(("Pewność", "Margines", "Entropia")):
             metrics.columnconfigure(column, weight=1, uniform="metric")
-            tile = tk.Frame(metrics, background="#f2f5f8", highlightbackground="#dbe2e9",
+            tile = tk.Frame(metrics, background="#213449", highlightbackground="#344b62",
                             highlightthickness=1, padx=7, pady=5)
             tile.grid(row=0, column=column, sticky="nsew", padx=(0, 6) if column < 2 else 0)
-            tk.Label(tile, text=title, background="#f2f5f8", foreground="#43546a").pack(anchor="w")
-            value = tk.Label(tile, background="#f2f5f8", foreground="#17283d",
+            tk.Label(tile, text=title, background="#213449", foreground="#acc1d4").pack(anchor="w")
+            value = tk.Label(tile, background="#213449", foreground="#edf5fc",
                              font=("Segoe UI", 12, "bold"))
             value.pack(anchor="w")
             self.values[title] = value
@@ -208,7 +212,7 @@ class ImageViewer:
         self.resetting = False
         self.last_observed_settings = None
         root.title("RecognitionSystem — rozpoznawanie znaków drogowych")
-        root.geometry("1150x800")
+        root.geometry("1220x820")
         root.minsize(900, 700)
         root.protocol("WM_DELETE_WINDOW", self.close)
         configure_styles(root)
@@ -223,11 +227,14 @@ class ImageViewer:
                                      values=("Całe zdjęcie", "Pojedynczy znak"), width=18)
         self.mode_box.pack(side="left")
         self.mode_box.bind("<<ComboboxSelected>>", lambda event: self.activate_mode())
+        self.open_button = ttk.Button(toolbar, text="Wczytaj zdjęcie", command=self.choose_image)
+        self.open_button.pack(side="left", padx=(8, 0))
         self.detect_button = ttk.Button(toolbar, text="Wykryj znaki", command=self.detect_scene)
         self.detect_button.pack(side="left", padx=8)
+        ttk.Label(toolbar, text="YOLO v1  /  CNN v3", style="Workspace.TLabel").pack(side="right")
         review = ttk.Frame(content, style="Workspace.TFrame")
         review.pack(fill="both", expand=True, pady=(12, 0))
-        review.columnconfigure(0, weight=6, uniform="review")
+        review.columnconfigure(0, weight=7, uniform="review")
         review.columnconfigure(1, weight=5, minsize=385, uniform="review")
         review.rowconfigure(0, weight=1)
         panel = ttk.LabelFrame(review, text="Podgląd zdjęcia", padding=10)
@@ -256,18 +263,24 @@ class ImageViewer:
         self.heat_button = ttk.Checkbutton(sidebar, text="Grad-CAM dla wybranej klasy",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.pack(anchor="w")
-        self.crop_preview = ttk.Label(sidebar, anchor="center")
-        self.crop_preview.pack(fill="x")
-        self.open_button = ttk.Button(sidebar, text="Wybierz zdjęcie", command=self.choose_image)
-        self.open_button.pack(anchor="w")
+        crop_slot = ttk.Frame(sidebar, height=106)
+        crop_slot.pack(fill="x", pady=(2, 6))
+        crop_slot.pack_propagate(False)
+        self.crop_slot = crop_slot
+        self.crop_preview = ttk.Label(crop_slot, anchor="center", text="Wycinek wykrytego znaku")
+        self.crop_preview.pack(fill="both", expand=True)
+
         self.info = tk.StringVar(value="Wybierz zdjęcie, aby rozpocząć.")
         info_label = ttk.Label(sidebar, textvariable=self.info, wraplength=370, style="Workspace.TLabel")
+        self.info_label = info_label
         info_label.pack(fill="x", pady=(5, 10))
         self.decision_panel = DecisionPanel(sidebar)
         self.decision_panel.pack(fill="x", pady=(0, 10))
 
-        controls = ttk.LabelFrame(sidebar, text="Filtry", padding=12)
-        controls.pack(fill="x")
+        self.filter_toggle = ttk.Button(sidebar, text="Pokaż filtry", command=self.toggle_filters)
+        self.filter_toggle.pack(anchor="w")
+        controls = ttk.LabelFrame(sidebar, text="Filtry wycinka", padding=8)
+        self.controls = controls
         controls.columnconfigure(1, weight=1)
         self.variables, self.widgets = {}, []
         defaults = asdict(EditSettings())
@@ -284,7 +297,7 @@ class ImageViewer:
                               orient="horizontal", variable=var, showvalue=False,
                               width=11, sliderlength=18, borderwidth=1,
                               relief="flat", sliderrelief="raised", highlightthickness=0,
-                              background=SURFACE, troughcolor="#dbe5f2", activebackground="#acc9f1")
+                              foreground=INK, background=SURFACE, troughcolor="#324b62", activebackground="#68c8e8")
             slider.grid(row=row, column=1, sticky="ew", padx=10, pady=2)
             value = tk.StringVar(value=f"{var.get():.2f}")
             ttk.Label(controls, textvariable=value, width=6, anchor="e",
@@ -306,6 +319,7 @@ class ImageViewer:
         ttk.Label(controls, text="Podgląd na żywo. Gamma poniżej 1 rozjaśnia.", style="Muted.TLabel").grid(
             row=7, column=0, columnspan=3, sticky="w", pady=(6, 0))
         actions = ttk.Frame(sidebar, style="Workspace.TFrame")
+        self.actions = actions
         actions.pack(fill="x", pady=(10, 6))
         self.classify_button = ttk.Button(actions, text="Klasyfikuj zdjęcie",
                                          command=self.start_classification, style="Primary.TButton")
@@ -323,6 +337,14 @@ class ImageViewer:
 
         sidebar.bind("<Configure>", wrap_sidebar_text)
         self.set_busy(False)
+
+    def toggle_filters(self):
+        if self.controls.winfo_manager():
+            self.controls.pack_forget()
+            self.filter_toggle.configure(text="Pokaż filtry")
+        else:
+            self.controls.pack(fill="x", before=self.actions)
+            self.filter_toggle.configure(text="Ukryj filtry")
 
     def settings(self):
         values = {key: round(var.get(), 2) for key, var in self.variables.items()}
@@ -492,7 +514,11 @@ class ImageViewer:
         self.selected_sign = None
         self.refresh_strip()
         self.clear_classification()
-        self.crop_preview.configure(image="")
+        self.crop_preview.configure(image="", text="Wycinek wykrytego znaku")
+        if self.mode.get() == "Całe zdjęcie":
+            self.crop_slot.pack(before=self.info_label, fill="x", pady=(2, 6))
+        else:
+            self.crop_slot.pack_forget()
         self.image = self.scene if self.mode.get() == "Pojedynczy znak" else None
         self.result = None
         if self.image is not None:
@@ -655,7 +681,7 @@ class ImageViewer:
         if scene_mode and self.result is not None:
             crop = make_preview(detail, 220, 100)
             self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
-            self.crop_preview.configure(image=self.crop_photo)
+            self.crop_preview.configure(image=self.crop_photo, text="")
         if image is None:
             return
         preview = make_preview(image, max(1, self.preview.winfo_width() - 12),
