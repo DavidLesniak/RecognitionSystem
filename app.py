@@ -185,6 +185,10 @@ class ImageViewer:
         self.root = root
         self.image = self.result = self.source_path = self.applied_settings = None
         self.source_sha256 = None
+        self.heatmap = None
+        self.heat_future = None
+        self.heat_job = None
+        self.current_prediction = None
         self.scene = None
         self.signs = []
         self.selected_sign = None
@@ -248,6 +252,10 @@ class ImageViewer:
 
         sidebar = ttk.Frame(review, style="Workspace.TFrame")
         sidebar.grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        self.show_heat = tk.BooleanVar()
+        self.heat_button = ttk.Checkbutton(sidebar, text="Grad-CAM dla wybranej klasy",
+                                          variable=self.show_heat, command=self.toggle_heat, state="disabled")
+        self.heat_button.pack(anchor="w")
         self.crop_preview = ttk.Label(sidebar, anchor="center")
         self.crop_preview.pack(fill="x")
         self.open_button = ttk.Button(sidebar, text="Wybierz zdjęcie", command=self.choose_image)
@@ -367,7 +375,56 @@ class ImageViewer:
                 and self.settings() == self.applied_settings
                 and self.classification_future is None)
 
+    def toggle_heat(self):
+        if not self.show_heat.get() or self.heatmap is not None:
+            self.render_preview()
+            return
+        if self.heat_future is not None or self.current_prediction is None:
+            return
+        self.heat_button.configure(state="disabled")
+        image, prediction = self.result, self.current_prediction
+        self.heat_future = self.classification_executor.submit(self.make_heat, image, prediction)
+        self.heat_job = self.root.after(60, self.finish_heat, image, prediction)
+
+    def make_heat(self, image, prediction):
+        from modul_weryfikacji.v3.grad_cam import grad_cam
+        batch = self.classifier.prepare(image, self.classifier.image_size)
+        index, _, heat = grad_cam(self.classifier.model, batch)
+        if index != prediction.class_index:
+            raise ValueError("Mapa dotyczy innej klasy niż wyświetlona.")
+        mask = cv2.resize(heat, (image.shape[1], image.shape[0]))[:, :, None] * 0.65
+        red = np.array([0, 0, 255], dtype=np.float32)
+        return (image * (1 - mask) + red * mask).astype(np.uint8)
+
+    def finish_heat(self, image, prediction):
+        if not self.heat_future.done():
+            self.heat_job = self.root.after(60, self.finish_heat, image, prediction)
+            return
+        future, self.heat_future = self.heat_future, None
+        self.heat_job = None
+        if self.current_prediction is not None:
+            self.heat_button.configure(state="normal")
+        if self.result is not image or self.current_prediction is not prediction:
+            return
+        try:
+            self.heatmap = future.result()
+        except Exception as error:
+            self.show_heat.set(False)
+            self.status.set(f"Błąd Grad-CAM: {error}")
+        self.render_preview()
+
+    def display_prediction(self, prediction, assessment):
+        self.current_prediction = prediction
+        self.heat_button.configure(state="disabled" if self.heat_future else "normal")
+        self.decision_panel.show_result(prediction, assessment, self.classifier.class_names,
+                                        self.sign_labels)
+
     def clear_classification(self):
+        self.current_prediction = self.heatmap = None
+        self.show_heat.set(False)
+        self.heat_button.configure(state="disabled")
+        if self.result is not None:
+            self.schedule_preview()
         self.decision_panel.show_message(NO_PREDICTION)
 
     def classify_image(self, image):
@@ -401,7 +458,7 @@ class ImageViewer:
         except Exception as error:
             self.decision_panel.show_message(f"Błąd klasyfikacji: {error}")
             return
-        self.decision_panel.show_result(prediction, assessment, self.classifier.class_names, self.sign_labels)
+        self.display_prediction(prediction, assessment)
 
     def choose_image(self):
         path = filedialog.askopenfilename(parent=self.root, title="Wybierz zdjęcie", filetypes=[
@@ -523,8 +580,7 @@ class ImageViewer:
             button.configure(style="Primary.TButton" if i == index else "TButton")
         self.image = self.scene[top:bottom, left:right].copy()
         self.reset()
-        self.decision_panel.show_result(sign.prediction, sign.assessment,
-                                        self.classifier.class_names, self.sign_labels)
+        self.display_prediction(sign.prediction, sign.assessment)
         self.status.set(f"Znak {index + 1} z {len(self.signs)} · pewność detekcji YOLO {sign.confidence:.1%}")
 
     def reset(self):
@@ -594,9 +650,10 @@ class ImageViewer:
             self.root.after_cancel(self.resize_job)
             self.resize_job = None
         scene_mode = self.mode.get() == "Całe zdjęcie"
-        image = self.scene if scene_mode else self.result
+        detail = self.heatmap if self.show_heat.get() and self.heatmap is not None else self.result
+        image = self.scene if scene_mode else detail
         if scene_mode and self.result is not None:
-            crop = make_preview(self.result, 220, 100)
+            crop = make_preview(detail, 220, 100)
             self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
             self.crop_preview.configure(image=self.crop_photo)
         if image is None:
@@ -654,7 +711,7 @@ class ImageViewer:
         self.status.set(f"Zapisano: {path.name} i {metadata_path.name}")
 
     def close(self):
-        for job in (self.scene_job, self.edit_job, self.resize_job, self.classification_job):
+        for job in (self.heat_job, self.scene_job, self.edit_job, self.resize_job, self.classification_job):
             if job is not None:
                 self.root.after_cancel(job)
         self.executor.shutdown(wait=False, cancel_futures=True)
