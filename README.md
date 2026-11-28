@@ -24,9 +24,25 @@ wystarczy wykonać ostatnie polecenie w folderze `RecognitionSystem`. Skrypt
 .\.venv\Scripts\python.exe check_environment.py
 ```
 
+## Rozpoznawanie znaków na całym zdjęciu
+
+Wybierz tryb **Całe zdjęcie**, kliknij **Wczytaj zdjęcie**, a następnie **Wykryj znaki**.
+YOLO v1 zaznacza ramki na scenie. CNN v3 i moduł weryfikacji oceniają osobno każdy
+wycinek z oryginalnej rozdzielczości. Kliknij ramkę lub miniaturę, aby obejrzeć
+wycinek, nazwę znaku i miary CNN. Pewność detekcji YOLO jest podana osobno pod
+przyciskami. Przełącznik **Grad-CAM** zaznacza na czerwono obszary wspierające
+wybraną klasę. **Pokaż filtry** otwiera edycję wybranego wycinka. Po zmianie filtrów
+kliknij **Klasyfikuj zdjęcie**. Zmiana zaznaczenia otwiera oryginalny wycinek.
+
+Zakładka **Statystyki** pokazuje wyniki CNN v3 na 4298 oznaczonych wycinkach PTSD
+bez filtrów. Każdy wiersz macierzy odpowiada prawdziwej klasie, a kolumna klasie
+przewidzianej. Puste komórki mają wartość zero.
+
+[Zdjęcia do demonstracji, zrzuty aplikacji i źródła](docs/scene-demo/README.md)
+
 ## Edycja zdjęć
 
-Przycisk „Wybierz zdjęcie” otwiera plik i pokazuje jego nazwę oraz wymiary.
+W trybie „Pojedynczy znak” przycisk „Wczytaj zdjęcie” otwiera plik i pokazuje jego nazwę oraz wymiary.
 Po lewej stronie widać podgląd zdjęcia, a po prawej decyzję modelu i panel „Filtry”.
 
 Ustaw jasność, kontrast, nasycenie, gamma, wyostrzanie, odszumianie lub
