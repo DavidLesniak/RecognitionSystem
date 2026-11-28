@@ -1,5 +1,6 @@
 import tensorflow as tf
 
+
 def grad_cam(model, image_batch, conv_layer_index=None):
     if conv_layer_index is None:
         conv_layer_index = max(i for i, layer in enumerate(model.layers)
@@ -23,7 +24,8 @@ def grad_cam(model, image_batch, conv_layer_index=None):
         class_index = tf.argmax(probabilities[0])
         class_score = tf.gather(scores[0], class_index)
 
-    gradients = tape.gradient(class_score, features)
+    gradients = tf.cast(tape.gradient(class_score, features), tf.float32)
+    features = tf.cast(features, tf.float32)
     weights = tf.reduce_mean(gradients, axis=(1, 2), keepdims=True)
     heatmap = tf.nn.relu(tf.reduce_sum(features * weights, axis=-1))[0]
     heatmap = tf.math.divide_no_nan(heatmap, tf.reduce_max(heatmap)).numpy()

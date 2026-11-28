@@ -51,12 +51,12 @@ def read_image(path):
     return image
 
 
-def make_preview(image, max_width=850, max_height=480):
+def make_preview(image, max_width=850, max_height=480, *, enlarge=False):
     height, width = image.shape[:2]
-    scale = min(max_width / width, max_height / height, 1.0)
-    if scale < 1:
+    scale = min(max_width / width, max_height / height)
+    if scale < 1 or (enlarge and scale > 1):
         return cv2.resize(image, (max(1, round(width * scale)), max(1, round(height * scale))),
-                          interpolation=cv2.INTER_AREA)
+                          interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
     return image
 
 
@@ -234,7 +234,7 @@ class ImageViewer:
         ttk.Label(content, text="Rozpoznawanie znaków drogowych", style="Title.TLabel").pack(anchor="w")
         toolbar = ttk.Frame(content, style="Workspace.TFrame")
         toolbar.pack(fill="x", pady=(8, 0))
-        self.mode = tk.StringVar(value="Całe zdjęcie")
+        self.mode = tk.StringVar(value="Pojedynczy znak")
         self.mode_box = ttk.Combobox(toolbar, textvariable=self.mode, state="readonly",
                                      values=("Całe zdjęcie", "Pojedynczy znak"), width=18)
         self.mode_box.pack(side="left")
@@ -262,21 +262,48 @@ class ImageViewer:
         self.strip = tk.Canvas(panel, height=72, highlightthickness=0, background=SURFACE)
         self.strip.grid(row=1, column=0, sticky="ew")
         self.strip_bar = ttk.Scrollbar(panel, orient="horizontal", command=self.strip.xview)
-        self.strip.configure(xscrollcommand=self.strip_bar.set)
+        def scroll_thumbnails(first, last):
+            self.strip_bar.set(first, last)
+            if self.signs and float(last) - float(first) < 0.999:
+                self.strip_bar.grid()
+            else:
+                self.strip_bar.grid_remove()
+        self.strip.configure(xscrollcommand=scroll_thumbnails)
         self.strip_bar.grid(row=2, column=0, sticky="ew")
         self.thumb_photos = []
         self.thumbnail_widgets = []
         self.preview_size = None
         self.refresh_strip()
 
-        sidebar = ttk.Frame(review, style="Workspace.TFrame")
-        sidebar.grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        side_area = ttk.Frame(review, style="Workspace.TFrame")
+        side_area.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        side_canvas = tk.Canvas(side_area, highlightthickness=0, background=WORKSPACE)
+        side_scroll = ttk.Scrollbar(side_area, command=side_canvas.yview)
+        side_canvas.configure(yscrollcommand=side_scroll.set)
+        side_canvas.pack(side="left", fill="both", expand=True)
+        sidebar = ttk.Frame(side_canvas, style="Workspace.TFrame")
+        side_window = side_canvas.create_window(0, 0, anchor="nw", window=sidebar)
+
+        def fit_sidebar(event=None):
+            width, height = side_canvas.winfo_width(), side_canvas.winfo_height()
+            needed = sidebar.winfo_reqheight()
+            if needed > height:
+                side_scroll.pack(side="right", fill="y")
+            else:
+                side_scroll.pack_forget()
+                side_canvas.yview_moveto(0)
+            side_canvas.itemconfigure(side_window, width=width)
+            side_canvas.coords(side_window, 0, max(0, (height - needed) // 2))
+            side_canvas.configure(scrollregion=(0, 0, width, max(height, needed)))
+
+        sidebar.bind("<Configure>", fit_sidebar)
+        side_canvas.bind("<Configure>", fit_sidebar)
         self.show_heat = tk.BooleanVar()
         self.heat_button = ttk.Checkbutton(sidebar, text="Grad-CAM dla wybranej klasy",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.pack(anchor="w")
         crop_slot = ttk.Frame(sidebar, height=106)
-        crop_slot.pack(fill="x", pady=(2, 6))
+        # Panel wycinka pojawia się po wybraniu trybu całej sceny.
         crop_slot.pack_propagate(False)
         self.crop_slot = crop_slot
         self.crop_preview = ttk.Label(crop_slot, anchor="center", text="Wycinek wykrytego znaku")
@@ -347,7 +374,7 @@ class ImageViewer:
             info_label.configure(wraplength=event.width)
             status_label.configure(wraplength=event.width)
 
-        sidebar.bind("<Configure>", wrap_sidebar_text)
+        sidebar.bind("<Configure>", wrap_sidebar_text, add="+")
         self.set_busy(False)
 
     def toggle_filters(self):
@@ -473,6 +500,7 @@ class ImageViewer:
         if not self.can_classify():
             return
         image = self.result
+        self.clear_classification()
         self.decision_panel.show_message("Klasyfikowanie…")
         self.classification_future = self.classification_executor.submit(self.classify_image, image)
         self.update_classify_button()
@@ -579,11 +607,10 @@ class ImageViewer:
         if not self.signs:
             return
         self.strip.grid()
-        self.strip_bar.grid()
         x = 0
         for index, sign in enumerate(self.signs):
             left, top, right, bottom = sign.box
-            crop = make_preview(self.scene[top:bottom, left:right], 65, 40)
+            crop = make_preview(self.scene[top:bottom, left:right], 65, 40, enlarge=True)
             photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
             self.thumb_photos.append(photo)
             button = ttk.Button(self.strip, image=photo, text=f"{index + 1} · {sign.prediction.class_name}",
@@ -691,7 +718,7 @@ class ImageViewer:
         detail = self.heatmap if self.show_heat.get() and self.heatmap is not None else self.result
         image = self.scene if scene_mode else detail
         if scene_mode and self.result is not None:
-            crop = make_preview(detail, 220, 100)
+            crop = make_preview(detail, 220, 100, enlarge=True)
             self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
             self.crop_preview.configure(image=self.crop_photo, text="")
         if image is None:
