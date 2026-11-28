@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 import numpy as np
 
+from dashboard import Dashboard, card, label, performance, CARD, TILE, LINE, DIM, BLUE
 from scene_analysis import SceneAnalyzer
 from classifier_adapter import ClassifierAdapter, V3_MODEL
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
@@ -29,8 +30,8 @@ DECISION_COLORS = {
 }
 NO_PREDICTION = "Kliknij „Klasyfikuj zdjęcie”, aby zobaczyć wynik."
 SIGN_LABELS_PATH = V3_MODEL.with_name("etykiety_znaki.csv")
-WORKSPACE = "#0c1523"
-SURFACE = "#152436"
+WORKSPACE = "#0b1220"
+SURFACE = CARD
 INK = "#edf5fc"
 MUTED = "#acc1d4"
 EDGE = "#33495e"
@@ -108,80 +109,54 @@ def configure_styles(root):
               darkcolor=[("disabled", "#253548"), ("pressed", "#133c88"), ("active", "#184da7")])
 
 
-class DecisionPanel(ttk.LabelFrame):
+class DecisionPanel(tk.Frame):
     def __init__(self, parent):
-        super().__init__(parent, text="Decyzja modelu", padding=12)
-        self.message = ttk.Label(self, justify="left", anchor="nw", style="Muted.TLabel")
-        self.body = ttk.Frame(self)
-        self.body.pack(fill="x")
-        # Stałe miejsce na nazwę i drugi wynik także przy dłuższych etykietach.
-        self.sign = tk.Label(self.body, font=("Segoe UI", 12, "bold"), height=3,
-                             background=SURFACE, foreground=INK, anchor="nw",
-                             justify="left", borderwidth=0, padx=0, pady=0)
-        self.sign.pack(fill="x", pady=(0, 6))
-
-        verdict = ttk.Frame(self.body)
-        verdict.pack(fill="x")
-        self.badge = tk.Label(verdict, font=("Segoe UI", 9, "bold"), padx=8, pady=3)
-        self.badge.pack(side="left")
-        self.explanation = ttk.Label(verdict)
-        self.explanation.pack(side="left", padx=(8, 0))
-
-        metrics = ttk.Frame(self.body)
-        metrics.pack(fill="x", pady=10)
-        self.values = {}
-        for column, title in enumerate(("Pewność", "Margines", "Entropia")):
-            metrics.columnconfigure(column, weight=1, uniform="metric")
-            tile = tk.Frame(metrics, background="#213449", highlightbackground="#344b62",
-                            highlightthickness=1, padx=7, pady=5)
-            tile.grid(row=0, column=column, sticky="nsew", padx=(0, 6) if column < 2 else 0)
-            tk.Label(tile, text=title, background="#213449", foreground="#acc1d4").pack(anchor="w")
-            value = tk.Label(tile, background="#213449", foreground="#edf5fc",
-                             font=("Segoe UI", 12, "bold"))
-            value.pack(anchor="w")
-            self.values[title] = value
-
-        self.alternative = tk.Label(self.body, font="TkDefaultFont", height=2,
-                                    background=SURFACE, foreground=INK, anchor="nw",
-                                    justify="left", borderwidth=0, padx=0, pady=0)
-        self.alternative.pack(fill="x")
-        self.bind("<Configure>", self.wrap_text)
+        super().__init__(parent, bg=CARD)
+        self.banner = tk.Frame(self, bg=TILE, padx=12, pady=10)
+        self.banner.pack(fill="x")
+        self.symbol = tk.Label(self.banner, width=2, font=("Segoe UI", 23, "bold"))
+        self.symbol.pack(side="left", padx=(0, 10))
+        self.verdict = label(self.banner, "", 13, bold=True)
+        self.verdict.pack(anchor="w")
+        self.sign = label(self.banner, "", 11, justify="left")
+        self.sign.pack(anchor="w")
+        self.banner.bind("<Configure>", lambda e: self.sign.configure(wraplength=max(80,e.width-82)))
+        self.value = label(self, "", 18, bold=True)
+        self.value.pack(anchor="w", pady=(10, 0))
+        self.bar = ttk.Progressbar(self, maximum=100, style="Confidence.Horizontal.TProgressbar")
+        self.bar.pack(fill="x", pady=(4, 9))
+        self.detail = label(self, "", 10, DIM, justify="left")
+        self.detail.pack(fill="x")
+        self.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(80,e.width-4)))
         self.show_message(NO_PREDICTION)
 
-    def wrap_text(self, event):
-        if event.width > 32:
-            for label in (self.message, self.sign, self.alternative):
-                label.configure(wraplength=event.width - 30)
+    def paint(self, bg, fg, heading, subtitle):
+        self.banner.configure(bg=bg)
+        self.symbol.configure(text={"#105039":"✓", "#59421b":"!", "#612d38":"×"}.get(bg,"·"), fg=fg, bg=bg)
+        self.verdict.configure(text=heading, bg=bg, fg=fg)
+        self.sign.configure(text=subtitle, bg=bg, fg="white")
 
     def show_message(self, message):
-        self.message.configure(text=message)
-        self.message.place(relwidth=1, relheight=1)
-        self.message.lift()
+        self.paint(TILE, BLUE, "Oczekiwanie na wynik", message)
+        self.value.configure(text="Pewność   —")
+        self.bar.configure(value=0)
+        self.detail.configure(text="Margines   —      Entropia   —")
 
     def show_result(self, prediction, assessment, class_names, sign_labels):
-        def sign_text(code):
-            name = sign_labels.get(code)
-            return f"{code} — {name}" if name else code
-
-        decision = assessment["decision"]
-        background, foreground = DECISION_COLORS[decision]
-        self.sign.configure(text=sign_text(prediction.class_name))
-        self.badge.configure(text=decision, background=background, foreground=foreground)
-        self.explanation.configure(text=DECISION_LABELS[decision])
-        self.values["Pewność"].configure(text=f'{assessment["confidence"]:.1%}'.replace(".", ","))
-        self.values["Margines"].configure(text=f'{assessment["margin"] * 100:.1f}'.replace(".", ",") + " p.p.")
-        self.values["Entropia"].configure(text=f'{assessment["entropy"]:.3f}'.replace(".", ","))
-
-        if decision in ("WARN", "REJECT"):
-            probabilities = prediction.probabilities
-            runner_up = max((index for index in range(len(probabilities))
-                             if index != prediction.class_index), key=probabilities.__getitem__)
-            probability = f"{probabilities[runner_up]:.1%}".replace(".", ",")
-            self.alternative.configure(text=f"Drugi wynik: {sign_text(class_names[runner_up])} ({probability})")
-        else:
-            self.alternative.configure(text="")
-
-        self.message.place_forget()
+        code = prediction.class_name
+        verdict = assessment["decision"]
+        bg, fg = {"ACCEPT": ("#105039", "#75ffc1"), "WARN": ("#59421b", "#ffdc85"),
+                  "REJECT": ("#612d38", "#ffa9b4")}[verdict]
+        self.paint(bg, fg, verdict + "   ·   " + {"ACCEPT":"Zaakceptowano","WARN":"Ostrzeżenie",
+                   "REJECT":"Odrzucono"}[verdict], code + "   " + sign_labels.get(code, ""))
+        self.value.configure(text=f"Pewność   {prediction.confidence:.1%}".replace(".", ","))
+        self.bar.configure(value=prediction.confidence*100)
+        text = f'Margines   {assessment["margin"]*100:.1f} p.p.      Entropia   {assessment["entropy"]:.3f}'
+        if verdict != "ACCEPT":
+            runner = sorted(range(len(class_names)), key=prediction.probabilities.__getitem__, reverse=True)[1]
+            code = class_names[runner]
+            text += f"\nDrugi wynik   {code} · {sign_labels.get(code, '')} ({prediction.probabilities[runner]:.1%})"
+        self.detail.configure(text=text)
 
 
 class ImageViewer:
@@ -212,28 +187,24 @@ class ImageViewer:
         self.resetting = False
         self.last_observed_settings = None
         root.title("RecognitionSystem — rozpoznawanie znaków drogowych")
-        root.geometry("1220x820")
+        root.geometry(f"{min(1500, root.winfo_screenwidth()-32)}x{min(840, root.winfo_screenheight()-88)}")
         root.minsize(900, 700)
         root.protocol("WM_DELETE_WINDOW", self.close)
         configure_styles(root)
 
-        notebook = ttk.Notebook(root)
-        notebook.pack(fill="both", expand=True)
-        content = ttk.Frame(notebook, padding=12, style="Workspace.TFrame")
-        stats = ttk.Frame(notebook, padding=16)
-        notebook.add(content, text="Analiza zdjęcia")
-        notebook.add(stats, text="Statystyki")
-        def on_tab_change(event):
-            if notebook.select() == str(stats) and not stats.winfo_children():
-                from model_statistics import build_statistics
-                try:
-                    build_statistics(stats)
-                except (ValueError, OSError, KeyError) as error:
-                    ttk.Label(stats, text=f"Nie można odczytać statystyk: {error}").pack()
-        notebook.bind("<<NotebookTabChanged>>", on_tab_change)
-        ttk.Label(content, text="Rozpoznawanie znaków drogowych", style="Title.TLabel").pack(anchor="w")
-        toolbar = ttk.Frame(content, style="Workspace.TFrame")
-        toolbar.pack(fill="x", pady=(8, 0))
+        style = ttk.Style(root)
+        style.configure("History.Treeview", background=CARD, fieldbackground=CARD, foreground=INK,
+                        rowheight=26, borderwidth=0, font=("Segoe UI", 10))
+        style.configure("History.Treeview.Heading", background=TILE, foreground=DIM, relief="flat",
+                        font=("Segoe UI", 9, "bold"))
+        style.configure("Confidence.Horizontal.TProgressbar", background="#42d699",
+                        troughcolor=TILE, borderwidth=0, thickness=9)
+        self.dashboard = Dashboard(root)
+        review = self.dashboard.top
+        image_card = card(review, "Obraz znaku", "")
+        image_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        toolbar = tk.Frame(image_card, bg=CARD)
+        toolbar.pack(fill="x", pady=(0, 8))
         self.mode = tk.StringVar(value="Pojedynczy znak")
         self.mode_box = ttk.Combobox(toolbar, textvariable=self.mode, state="readonly",
                                      values=("Całe zdjęcie", "Pojedynczy znak"), width=18)
@@ -241,16 +212,8 @@ class ImageViewer:
         self.mode_box.bind("<<ComboboxSelected>>", lambda event: self.activate_mode())
         self.open_button = ttk.Button(toolbar, text="Wczytaj zdjęcie", command=self.choose_image)
         self.open_button.pack(side="left", padx=(8, 0))
-        self.detect_button = ttk.Button(toolbar, text="Wykryj znaki", command=self.detect_scene)
-        self.detect_button.pack(side="left", padx=8)
-        ttk.Label(toolbar, text="YOLO v1  /  CNN v3", style="Workspace.TLabel").pack(side="right")
-        review = ttk.Frame(content, style="Workspace.TFrame")
-        review.pack(fill="both", expand=True, pady=(12, 0))
-        review.columnconfigure(0, weight=7, uniform="review")
-        review.columnconfigure(1, weight=5, minsize=385, uniform="review")
-        review.rowconfigure(0, weight=1)
-        panel = ttk.LabelFrame(review, text="Podgląd zdjęcia", padding=10)
-        panel.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        panel = ttk.Frame(image_card)
+        panel.pack(fill="both", expand=True)
         panel.grid_propagate(False)
         panel.columnconfigure(0, weight=1)
         panel.rowconfigure(0, weight=1)
@@ -275,34 +238,25 @@ class ImageViewer:
         self.preview_size = None
         self.refresh_strip()
 
-        side_area = ttk.Frame(review, style="Workspace.TFrame")
-        side_area.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-        side_canvas = tk.Canvas(side_area, highlightthickness=0, background=WORKSPACE)
-        side_scroll = ttk.Scrollbar(side_area, command=side_canvas.yview)
-        side_canvas.configure(yscrollcommand=side_scroll.set)
-        side_canvas.pack(side="left", fill="both", expand=True)
-        sidebar = ttk.Frame(side_canvas, style="Workspace.TFrame")
-        side_window = side_canvas.create_window(0, 0, anchor="nw", window=sidebar)
-
-        def fit_sidebar(event=None):
-            width, height = side_canvas.winfo_width(), side_canvas.winfo_height()
-            needed = sidebar.winfo_reqheight()
-            if needed > height:
-                side_scroll.pack(side="right", fill="y")
+        sidebar = card(review, "Predykcja modelu", "")
+        sidebar.grid(row=0, column=1, sticky="nsew", padx=(0, 8))
+        performance(review)
+        overview = review.grid_slaves(row=0, column=2)[0]
+        def fit_cards(event):
+            if event.width < 1030:
+                overview.grid_remove()
+                review.columnconfigure(2, weight=0, uniform="")
             else:
-                side_scroll.pack_forget()
-                side_canvas.yview_moveto(0)
-            side_canvas.itemconfigure(side_window, width=width)
-            side_canvas.coords(side_window, 0, max(0, (height - needed) // 2))
-            side_canvas.configure(scrollregion=(0, 0, width, max(height, needed)))
-
-        sidebar.bind("<Configure>", fit_sidebar)
-        side_canvas.bind("<Configure>", fit_sidebar)
+                review.columnconfigure(2, weight=31, uniform="cards")
+                overview.grid()
+        review.bind("<Configure>", fit_cards)
+        self.decision_panel = DecisionPanel(sidebar)
+        self.decision_panel.pack(fill="x")
         self.show_heat = tk.BooleanVar()
         self.heat_button = ttk.Checkbutton(sidebar, text="Grad-CAM dla wybranej klasy",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.pack(anchor="w")
-        crop_slot = ttk.Frame(sidebar, height=106)
+        crop_slot = ttk.Frame(sidebar, height=100)
         # Panel wycinka pojawia się po wybraniu trybu całej sceny.
         crop_slot.pack_propagate(False)
         self.crop_slot = crop_slot
@@ -313,12 +267,14 @@ class ImageViewer:
         info_label = ttk.Label(sidebar, textvariable=self.info, wraplength=370, style="Workspace.TLabel")
         self.info_label = info_label
         info_label.pack(fill="x", pady=(5, 10))
-        self.decision_panel = DecisionPanel(sidebar)
-        self.decision_panel.pack(fill="x", pady=(0, 10))
-
-        self.filter_toggle = ttk.Button(sidebar, text="Pokaż filtry", command=self.toggle_filters)
-        self.filter_toggle.pack(anchor="w")
-        controls = ttk.LabelFrame(sidebar, text="Filtry wycinka", padding=8)
+        self.filter_dialog = tk.Toplevel(root)
+        self.filter_dialog.title("Filtry wycinka")
+        self.filter_dialog.withdraw()
+        self.filter_dialog.transient(root)
+        self.filter_dialog.protocol("WM_DELETE_WINDOW", self.filter_dialog.withdraw)
+        controls = ttk.Frame(self.filter_dialog, padding=16)
+        controls.pack(fill="both", expand=True)
+        self.filter_dialog.geometry("410x310")
         self.controls = controls
         controls.columnconfigure(1, weight=1)
         self.variables, self.widgets = {}, []
@@ -357,33 +313,29 @@ class ImageViewer:
         self.widgets.append(check)
         ttk.Label(controls, text="Podgląd na żywo. Gamma poniżej 1 rozjaśnia.", style="Muted.TLabel").grid(
             row=7, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        actions = ttk.Frame(sidebar, style="Workspace.TFrame")
-        self.actions = actions
-        actions.pack(fill="x", pady=(10, 6))
-        self.classify_button = ttk.Button(actions, text="Klasyfikuj zdjęcie",
+        actions = self.dashboard.tools
+        buttons = ttk.Frame(actions)
+        buttons.pack(fill="x")
+        self.detect_button = ttk.Button(buttons, text="Wykryj znaki", command=self.detect_scene)
+        self.classify_button = ttk.Button(buttons, text="Klasyfikuj zdjęcie",
                                          command=self.start_classification, style="Primary.TButton")
-        self.classify_button.pack(side="left", padx=(0, 8))
-        self.reset_button = ttk.Button(actions, text="Przywróć oryginał", command=self.reset)
-        self.reset_button.pack(side="left", padx=(0, 8))
-        self.save_button = ttk.Button(actions, text="Zapisz wynik", command=self.save)
-        self.save_button.pack(side="left")
+        self.reset_button = ttk.Button(buttons, text="Przywróć oryginał", command=self.reset)
+        self.save_button = ttk.Button(buttons, text="Zapisz wynik", command=self.save)
+        self.filter_toggle = ttk.Button(buttons, text="Filtry wycinka", command=self.toggle_filters)
+        for i, button in enumerate((self.detect_button, self.classify_button, self.filter_toggle,
+                                    self.save_button, self.reset_button)):
+            button.grid(row=i//2,column=i%2,sticky="ew",padx=2,pady=2)
+            buttons.columnconfigure(i%2, weight=1, uniform="tools")
         self.status = tk.StringVar(value="Gotowe.")
-        status_label = ttk.Label(sidebar, textvariable=self.status, wraplength=370, style="Workspace.TLabel")
+        status_label = ttk.Label(sidebar, textvariable=self.status, style="Muted.TLabel")
         status_label.pack(fill="x")
-        def wrap_sidebar_text(event):
-            info_label.configure(wraplength=event.width)
-            status_label.configure(wraplength=event.width)
-
-        sidebar.bind("<Configure>", wrap_sidebar_text, add="+")
+        sidebar.bind("<Configure>", lambda e: [w.configure(wraplength=max(90,e.width-28))
+                                               for w in (info_label,status_label)])
         self.set_busy(False)
 
     def toggle_filters(self):
-        if self.controls.winfo_manager():
-            self.controls.pack_forget()
-            self.filter_toggle.configure(text="Pokaż filtry")
-        else:
-            self.controls.pack(fill="x", before=self.actions)
-            self.filter_toggle.configure(text="Ukryj filtry")
+        self.filter_dialog.deiconify()
+        self.filter_dialog.lift()
 
     def settings(self):
         values = {key: round(var.get(), 2) for key, var in self.variables.items()}
@@ -521,6 +473,7 @@ class ImageViewer:
             self.decision_panel.show_message(f"Błąd klasyfikacji: {error}")
             return
         self.display_prediction(prediction, assessment)
+        self.dashboard.record(self.source_path.name, prediction, assessment)
 
     def choose_image(self):
         path = filedialog.askopenfilename(parent=self.root, title="Wybierz zdjęcie", filetypes=[
@@ -592,6 +545,8 @@ class ImageViewer:
             return
         self.refresh_strip()
         if self.signs:
+            for sign in self.signs:
+                self.dashboard.record(self.source_path.name, sign.prediction, sign.assessment)
             self.select_sign(0)
         else:
             self.status.set("Nie wykryto znaków na zdjęciu.")

@@ -31,7 +31,7 @@ YOLO v1 zaznacza ramki na scenie. CNN v3 i moduł weryfikacji oceniają osobno k
 wycinek z oryginalnej rozdzielczości. Kliknij ramkę lub miniaturę, aby obejrzeć
 wycinek, nazwę znaku i miary CNN. Pewność detekcji YOLO jest podana osobno pod
 przyciskami. Przełącznik **Grad-CAM** zaznacza na czerwono obszary wspierające
-wybraną klasę. **Pokaż filtry** otwiera edycję wybranego wycinka. Po zmianie filtrów
+wybraną klasę. **Filtry wycinka** otwierają osobne okno edycji wybranego wycinka. Po zmianie filtrów
 kliknij **Klasyfikuj zdjęcie**. Zmiana zaznaczenia otwiera oryginalny wycinek.
 
 Zakładka **Statystyki** pokazuje wyniki CNN v3 na 4298 oznaczonych wycinkach PTSD
