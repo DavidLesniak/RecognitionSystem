@@ -217,8 +217,20 @@ class ImageViewer:
         root.protocol("WM_DELETE_WINDOW", self.close)
         configure_styles(root)
 
-        content = ttk.Frame(root, padding=16, style="Workspace.TFrame")
-        content.pack(fill="both", expand=True)
+        notebook = ttk.Notebook(root)
+        notebook.pack(fill="both", expand=True)
+        content = ttk.Frame(notebook, padding=12, style="Workspace.TFrame")
+        stats = ttk.Frame(notebook, padding=16)
+        notebook.add(content, text="Analiza zdjęcia")
+        notebook.add(stats, text="Statystyki")
+        def on_tab_change(event):
+            if notebook.select() == str(stats) and not stats.winfo_children():
+                from model_statistics import build_statistics
+                try:
+                    build_statistics(stats)
+                except (ValueError, OSError, KeyError) as error:
+                    ttk.Label(stats, text=f"Nie można odczytać statystyk: {error}").pack()
+        notebook.bind("<<NotebookTabChanged>>", on_tab_change)
         ttk.Label(content, text="Rozpoznawanie znaków drogowych", style="Title.TLabel").pack(anchor="w")
         toolbar = ttk.Frame(content, style="Workspace.TFrame")
         toolbar.pack(fill="x", pady=(8, 0))
