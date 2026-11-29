@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 import numpy as np
 
-from dashboard import Dashboard, card, label, performance, CARD, TILE, LINE, DIM, BLUE
+from dashboard import Surface, Dashboard, card, label, performance, CARD, TILE, LINE, DIM, BLUE
 from scene_analysis import SceneAnalyzer
 from classifier_adapter import ClassifierAdapter, V3_MODEL
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
@@ -112,34 +112,51 @@ def configure_styles(root):
 class DecisionPanel(tk.Frame):
     def __init__(self, parent):
         super().__init__(parent, bg=CARD)
-        self.banner = tk.Frame(self, bg=TILE, padx=12, pady=10)
+        self.banner = Surface(self, bg=CARD, height=110)
         self.banner.pack(fill="x")
-        self.symbol = tk.Label(self.banner, width=2, font=("Segoe UI", 23, "bold"))
-        self.symbol.pack(side="left", padx=(0, 10))
-        self.verdict = label(self.banner, "", 13, bold=True)
-        self.verdict.pack(anchor="w")
-        self.sign = label(self.banner, "", 11, justify="left")
-        self.sign.pack(anchor="w")
-        self.banner.bind("<Configure>", lambda e: self.sign.configure(wraplength=max(80,e.width-82)))
+        self.banner.bind("<Configure>", self.draw_verdict)
         self.value = label(self, "", 18, bold=True)
-        self.value.pack(anchor="w", pady=(10, 0))
-        self.bar = ttk.Progressbar(self, maximum=100, style="Confidence.Horizontal.TProgressbar")
+        self.value.pack(anchor="w", pady=(22, 4))
+        self.bar = tk.Canvas(self,height=9,bg=CARD,highlightthickness=0)
+        self.confidence = 0
+        self.bar.bind("<Configure>",self.draw_bar)
         self.bar.pack(fill="x", pady=(4, 9))
         self.detail = label(self, "", 10, DIM, justify="left")
         self.detail.pack(fill="x")
         self.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(80,e.width-4)))
         self.show_message(NO_PREDICTION)
 
+    def draw_bar(self, event=None):
+        bar = self.bar
+        bar.delete("all")
+        w = max(9,bar.winfo_width()-5)
+        bar.create_line(5,5,w,5,width=8,capstyle="round",fill=TILE)
+        if self.confidence:
+            bar.create_line(5,5,5+(w-5)*self.confidence,5,width=8,capstyle="round",fill="#52dbac")
+
     def paint(self, bg, fg, heading, subtitle):
-        self.banner.configure(bg=bg)
-        self.symbol.configure(text={"#105039":"✓", "#59421b":"!", "#612d38":"×"}.get(bg,"·"), fg=fg, bg=bg)
-        self.verdict.configure(text=heading, bg=bg, fg=fg)
-        self.sign.configure(text=subtitle, bg=bg, fg="white")
+        self.banner.top, self.banner.bottom, self.banner.edge = bg, {
+            "#105039":"#123b36", "#59421b":"#382b21", "#612d38":"#382237"}.get(bg,TILE), fg
+        self.banner_text = (fg, heading, subtitle)
+        self.draw_verdict()
+
+    def draw_verdict(self, event=None):
+        c = self.banner
+        c.render()
+        c.delete("copy")
+        fg, heading, subtitle = self.banner_text
+        symbol = {"#105039":"✓", "#59421b":"!", "#612d38":"×"}.get(c.top, "·")
+        c.create_oval(14,33,53,72,fill=fg,outline="",tags="copy")
+        c.create_text(34,52,text=symbol,fill=c.bottom,font=("Segoe UI",19,"bold"),tags="copy")
+        c.create_text(66,24,text=heading,anchor="nw",fill=fg,font=("Segoe UI",11,"bold"),tags="copy")
+        c.create_text(66,50,text=subtitle,anchor="nw",width=max(80,c.winfo_width()-77),
+                      fill="white",font=("Segoe UI",11),tags="copy")
 
     def show_message(self, message):
         self.paint(TILE, BLUE, "Oczekiwanie na wynik", message)
         self.value.configure(text="Pewność   —")
-        self.bar.configure(value=0)
+        self.confidence = 0
+        self.draw_bar()
         self.detail.configure(text="Margines   —      Entropia   —")
 
     def show_result(self, prediction, assessment, class_names, sign_labels):
@@ -150,7 +167,8 @@ class DecisionPanel(tk.Frame):
         self.paint(bg, fg, verdict + "   ·   " + {"ACCEPT":"Zaakceptowano","WARN":"Ostrzeżenie",
                    "REJECT":"Odrzucono"}[verdict], code + "   " + sign_labels.get(code, ""))
         self.value.configure(text=f"Pewność   {prediction.confidence:.1%}".replace(".", ","))
-        self.bar.configure(value=prediction.confidence*100)
+        self.confidence = prediction.confidence
+        self.draw_bar()
         text = f'Margines   {assessment["margin"]*100:.1f} p.p.      Entropia   {assessment["entropy"]:.3f}'
         if verdict != "ACCEPT":
             runner = sorted(range(len(class_names)), key=prediction.probabilities.__getitem__, reverse=True)[1]
@@ -201,8 +219,7 @@ class ImageViewer:
                         troughcolor=TILE, borderwidth=0, thickness=9)
         self.dashboard = Dashboard(root)
         review = self.dashboard.top
-        image_card = card(review, "Obraz znaku", "")
-        image_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        image_card = card(review, "Obraz znaku", "", 0)
         toolbar = tk.Frame(image_card, bg=CARD)
         toolbar.pack(fill="x", pady=(0, 8))
         self.mode = tk.StringVar(value="Pojedynczy znak")
@@ -222,7 +239,7 @@ class ImageViewer:
         self.preview.bind("<Configure>", self.schedule_preview)
 
         self.preview.bind("<Button-1>", self.select_at_pointer)
-        self.strip = tk.Canvas(panel, height=72, highlightthickness=0, background=SURFACE)
+        self.strip = tk.Canvas(panel, height=82, highlightthickness=0, background=SURFACE)
         self.strip.grid(row=1, column=0, sticky="ew")
         self.strip_bar = ttk.Scrollbar(panel, orient="horizontal", command=self.strip.xview)
         def scroll_thumbnails(first, last):
@@ -238,35 +255,26 @@ class ImageViewer:
         self.preview_size = None
         self.refresh_strip()
 
-        sidebar = card(review, "Predykcja modelu", "")
-        sidebar.grid(row=0, column=1, sticky="nsew", padx=(0, 8))
-        performance(review)
-        overview = review.grid_slaves(row=0, column=2)[0]
-        def fit_cards(event):
-            if event.width < 1030:
-                overview.grid_remove()
-                review.columnconfigure(2, weight=0, uniform="")
-            else:
-                review.columnconfigure(2, weight=31, uniform="cards")
-                overview.grid()
-        review.bind("<Configure>", fit_cards)
+        sidebar = card(review, "Predykcja modelu", "\ue9f9", 1)
+        details = performance(review)
         self.decision_panel = DecisionPanel(sidebar)
         self.decision_panel.pack(fill="x")
         self.show_heat = tk.BooleanVar()
-        self.heat_button = ttk.Checkbutton(sidebar, text="Grad-CAM dla wybranej klasy",
+        self.heat_button = ttk.Checkbutton(details, text="Grad-CAM dla wybranej klasy",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.pack(anchor="w")
-        crop_slot = ttk.Frame(sidebar, height=100)
+        crop_slot = ttk.Frame(details, height=138)
         # Panel wycinka pojawia się po wybraniu trybu całej sceny.
         crop_slot.pack_propagate(False)
         self.crop_slot = crop_slot
         self.crop_preview = ttk.Label(crop_slot, anchor="center", text="Wycinek wykrytego znaku")
         self.crop_preview.pack(fill="both", expand=True)
+        self.crop_preview.bind("<Configure>", self.schedule_preview)
 
         self.info = tk.StringVar(value="Wybierz zdjęcie, aby rozpocząć.")
         info_label = ttk.Label(sidebar, textvariable=self.info, wraplength=370, style="Workspace.TLabel")
         self.info_label = info_label
-        info_label.pack(fill="x", pady=(5, 10))
+        info_label.pack(fill="x", pady=(18, 8))
         self.filter_dialog = tk.Toplevel(root)
         self.filter_dialog.title("Filtry wycinka")
         self.filter_dialog.withdraw()
@@ -508,10 +516,7 @@ class ImageViewer:
         self.refresh_strip()
         self.clear_classification()
         self.crop_preview.configure(image="", text="Wycinek wykrytego znaku")
-        if self.mode.get() == "Całe zdjęcie":
-            self.crop_slot.pack(before=self.info_label, fill="x", pady=(2, 6))
-        else:
-            self.crop_slot.pack_forget()
+        self.crop_slot.pack(fill="both", expand=True, pady=(4, 0))
         self.image = self.scene if self.mode.get() == "Pojedynczy znak" else None
         self.result = None
         if self.image is not None:
@@ -573,7 +578,7 @@ class ImageViewer:
             self.thumbnail_widgets.append(button)
             self.strip.create_window(x, 2, anchor="nw", window=button)
             x += max(65, button.winfo_reqwidth()) + 6
-        self.strip.configure(scrollregion=(0, 0, x, 72))
+        self.strip.configure(scrollregion=(0, 0, x, 82))
         self.strip.xview_moveto(0)
 
     def select_at_pointer(self, event):
@@ -672,8 +677,9 @@ class ImageViewer:
         scene_mode = self.mode.get() == "Całe zdjęcie"
         detail = self.heatmap if self.show_heat.get() and self.heatmap is not None else self.result
         image = self.scene if scene_mode else detail
-        if scene_mode and self.result is not None:
-            crop = make_preview(detail, 220, 100, enlarge=True)
+        if self.result is not None:
+            crop = make_preview(detail, min(260, max(1, self.crop_preview.winfo_width() - 4)),
+                                min(132, max(1, self.crop_preview.winfo_height() - 4)), enlarge=True)
             self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
             self.crop_preview.configure(image=self.crop_photo, text="")
         if image is None:
