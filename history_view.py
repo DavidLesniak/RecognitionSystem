@@ -18,6 +18,13 @@ _HOVER = "#253b59"
 _SELECTED = "#285776"
 
 
+def _solid_tile(root: tk.Misc, color: str) -> tk.PhotoImage:
+    # Ttk powtarza obraz na całej powierzchni nagłówka lub paska.
+    image = tk.PhotoImage(master=root, width=128, height=64)
+    image.put(color, to=(0, 0, 128, 64))
+    return image
+
+
 def install_history_styles(root: tk.Misc) -> None:
     """Instaluje style bez obramowania i ze smukłym paskiem przewijania."""
     style = ttk.Style(root)
@@ -32,14 +39,11 @@ def install_history_styles(root: tk.Misc) -> None:
                         borderwidth=0, relief="flat", padding=(8, 5 if rowheight == 30 else 7),
                         font=("Segoe UI", 9, "bold"))
     if not hasattr(root, "history_header_images"):
-        header = tk.PhotoImage(master=root, width=3, height=3)
-        header_active = tk.PhotoImage(master=root, width=3, height=3)
-        header.put(_HEADER, to=(0, 0, 3, 3))
-        header_active.put("#223752", to=(0, 0, 3, 3))
+        header = _solid_tile(root, _HEADER)
+        header_active = _solid_tile(root, "#223752")
         root.history_header_images = (header, header_active)
         style.element_create("History.Treeheading.cell", "image", header,
-                             ("active", header_active), border=(1, 1, 1, 1),
-                             sticky="nswe")
+                             ("active", header_active), width=3, height=3, sticky="nswe")
     for name in ("History.Treeview", "Compact.History.Treeview"):
         style.layout(name + ".Heading", [
             ("History.Treeheading.cell", {"sticky": "nswe"}),
@@ -55,20 +59,16 @@ def install_history_styles(root: tk.Misc) -> None:
 
     # Własne obrazy usuwają systemowe grip lines z kciuka scrollbara.
     if not hasattr(root, "history_scroll_images"):
-        normal = tk.PhotoImage(master=root, width=8, height=8)
-        active = tk.PhotoImage(master=root, width=8, height=8)
-        pressed = tk.PhotoImage(master=root, width=8, height=8)
-        trough = tk.PhotoImage(master=root, width=8, height=8)
-        normal.put("#314863", to=(0, 0, 8, 8))
-        active.put("#527397", to=(0, 0, 8, 8))
-        pressed.put("#668cad", to=(0, 0, 8, 8))
-        trough.put(_NAVY, to=(0, 0, 8, 8))
+        normal = _solid_tile(root, "#314863")
+        active = _solid_tile(root, "#527397")
+        pressed = _solid_tile(root, "#668cad")
+        trough = _solid_tile(root, _NAVY)
         root.history_scroll_images = (normal, active, pressed, trough)
         style.element_create("History.Scrollbar.trough", "image", trough,
-                             border=(3, 3, 3, 3), sticky="nswe")
+                             width=8, height=8, sticky="nswe")
         style.element_create("History.Scrollbar.thumb", "image", normal,
                              ("pressed", pressed), ("active", active),
-                             border=(3, 3, 3, 3), sticky="nswe")
+                             width=8, height=8, sticky="nswe")
     for axis, sticky in (("Vertical","ns"), ("Horizontal","ew")):
         style.layout("History." + axis + ".TScrollbar", [
             ("History.Scrollbar.trough", {"sticky": sticky, "children": [
@@ -89,6 +89,7 @@ class HistoryTable(tk.Frame):
         self._photos: dict[str, ImageTk.PhotoImage] = {}
         self._hovered = ""
         self._row_counter = 0
+        self._last_layout_width = 0
         self._preview_width = 48 if compact else 62
         self._thumbnail_size = (34, 25) if compact else (42, 30)
         self.rowconfigure(0, weight=1)
@@ -159,7 +160,10 @@ class HistoryTable(tk.Frame):
 
     def _update_scrollbar(self, first: str, last: str) -> None:
         self.scrollbar.set(first, last)
-        if float(first) > 0.0 or float(last) < 1.0:
+        needs_scrollbar = float(first) > 0.0 or float(last) < 1.0
+        if needs_scrollbar == bool(self.scrollbar.winfo_manager()):
+            return
+        if needs_scrollbar:
             self.scrollbar.grid(row=0, column=1, sticky="ns", padx=(3, 0))
         else:
             self.scrollbar.grid_remove()
@@ -170,8 +174,9 @@ class HistoryTable(tk.Frame):
 
     def _resize_columns(self, event=None) -> None:
         width = self.tree.winfo_width() - self._preview_width - (11 if self.scrollbar.winfo_ismapped() else 0)
-        if width <= 0:
+        if width <= 0 or width == self._last_layout_width:
             return
+        self._last_layout_width = width
         minimums = (110, 66, 76, 88, 78)
         weights = (34, 15, 16, 20, 15)
         usable = max(sum(minimums), width)

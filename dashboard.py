@@ -1,6 +1,7 @@
 """Powierzchnie i nawigacja aplikacji RecognitionSystem."""
 import tkinter as tk
 from tkinter import ttk
+from functools import lru_cache
 from PIL import Image, ImageDraw, ImageTk
 
 from datetime import datetime
@@ -17,6 +18,39 @@ DIM = "#a6b9d2"
 BLUE = "#4bc5ff"
 
 
+def _extend_center(image, width, height, inset):
+    """Wydłuża środek tekstury, zachowując oryginalne rogi i krawędzie."""
+    if image.size == (width, height):
+        return image
+    result = Image.new(image.mode, (width, height))
+    def spans(source, target):
+        if source == target:
+            return [(0, source, 0, target)]
+        return [(0, inset, 0, inset), (inset, source-inset, inset, target-inset),
+                (source-inset, source, target-inset, target)]
+    for left, right, x1, x2 in spans(image.width, width):
+        for top, bottom, y1, y2 in spans(image.height, height):
+            patch = image.crop((left, top, right, bottom))
+            size = (x2-x1, y2-y1)
+            if patch.size != size:
+                patch = patch.resize(size, Image.Resampling.NEAREST)
+            result.paste(patch, (x1, y1))
+    return result
+
+
+@lru_cache(maxsize=32)
+def _rounded_masks(width, height, radius):
+    # Wygładzanie jest potrzebne tylko w rogach i wzdłuż brzegu.
+    size = width * 2, height * 2
+    bounds = (1, 1, size[0]-2, size[1]-2)
+    alpha = Image.new("L", size)
+    outline = Image.new("L", size)
+    ImageDraw.Draw(alpha).rounded_rectangle(bounds, radius * 2, fill=255)
+    ImageDraw.Draw(outline).rounded_rectangle(bounds, radius * 2, outline=255, width=2)
+    return (outline.resize((width, height), Image.Resampling.LANCZOS),
+            alpha.resize((width, height), Image.Resampling.LANCZOS))
+
+
 def surface(width, height, radius, top, bottom, edge, *, header_height=None):
     """Antyaliasowane narożniki i pionowy gradient na przezroczystym tle."""
     width, height = max(2, width), max(2, height)
@@ -28,15 +62,11 @@ def surface(width, height, radius, top, bottom, edge, *, header_height=None):
     image = Image.new("RGBA", (width,height),bottom)
     band = min(height, header_height or height)
     image.paste(gradient.resize((width,band), Image.Resampling.BILINEAR), (0,0))
-    scale = 2
-    mask = Image.new("L", (width*scale, height*scale))
-    bounds = (1, 1, width*scale-2, height*scale-2)
-    draw = ImageDraw.Draw(mask)
-    draw.rounded_rectangle(bounds, radius*scale, fill=255)
-    outline = Image.new("RGBA", mask.size)
-    ImageDraw.Draw(outline).rounded_rectangle(bounds, radius*scale, outline=edge, width=2)
-    image.alpha_composite(outline.resize(image.size, Image.Resampling.LANCZOS))
-    image.putalpha(mask.resize(image.size, Image.Resampling.LANCZOS))
+    inset = radius + 4  # zapas na sąsiednie piksele filtra Lanczos
+    side = 2 * inset + 1
+    outline, alpha = _rounded_masks(min(width, side), min(height, side), radius)
+    image.paste(edge, (0, 0, width, height), _extend_center(outline, width, height, inset))
+    image.putalpha(_extend_center(alpha, width, height, inset))
     return image
 
 
@@ -58,16 +88,18 @@ def install_buttons(root):
         states = []
         for top, bottom, line in ((base, lower, border), ("#142135","#131f31","#203048"),
                                   ("#214c79","#173457",BLUE), ("#2a4565","#20334d","#427099")):
-            # Tk powiela środkowy fragment. Jednolity piksel zapobiega pasmom gradientu.
+            # Tk kafelkuje środek tekstury. Większy kafel ogranicza liczbę operacji rysowania.
             image = surface(25, 25, 8, top, bottom, line)
             if name == "Selected.Nav.TButton":
                 ImageDraw.Draw(image).rounded_rectangle((1,5,4,19),2,fill=BLUE)
+            image = _extend_center(image, 104, 48, 12)
             photo = ImageTk.PhotoImage(image, master=root)
             root.button_images.append(photo)
             states.append(photo)
         element = name + ".rounded"
         style.element_create(element, "image", states[0], ("disabled", states[1]),
-                             ("focus", states[2]), ("active", states[3]), border=12, padding=0, sticky="nsew")
+                             ("focus", states[2]), ("active", states[3]), border=12,
+                             width=25, height=25, padding=0, sticky="nsew")
         style.layout(name, [(element, {"sticky":"nsew", "children":[
             ("Button.padding", {"sticky":"nsew","children":[("Button.label", {"sticky":"nsew"})]})]})])
         style.configure(name, padding=pad, foreground=TEXT, background=CARD,
@@ -98,22 +130,44 @@ def label(parent, text, size=10, color=TEXT, bold=False, **kw):
 
 
 class Surface(tk.Canvas):
+    RESIZE_DELAY_MS = 60
+
     def __init__(self, parent, **kwargs):
         super().__init__(parent, highlightthickness=0, bd=0, **kwargs)
         self.background_id = self.create_image(0, 0, anchor="nw")
+        self._render_job = None
+        self._render_key = None
         self.bind("<Configure>", self.render)
 
     def render(self, event=None):
         width, height = self.winfo_width(), self.winfo_height()
+        if self._render_job is not None:
+            self.after_cancel(self._render_job)
+            self._render_job = None
         if min(width, height) < 3:
             return
-        key = (width,height,self.top,self.bottom,self.edge)
-        if getattr(self,"_render_key",None) == key:
+        key = (width, height, self.top, self.bottom, self.edge)
+        if key == self._render_key:
             return
-        self._render_key = key
-        self.photo = ImageTk.PhotoImage(surface(width, height, 14, self.top, self.bottom, self.edge,
-                                                header_height=getattr(self,"header_height",None)), master=self)
+        # Pierwszy render i nowy kolor werdyktu są widoczne od razu.
+        if self._render_key is None or key[2:] != self._render_key[2:]:
+            self._paint_surface(key)
+        else:
+            self._render_job = self.after(self.RESIZE_DELAY_MS, self._paint_surface, key)
+
+    def _paint_surface(self, key):
+        self._render_job = None
+        width, height, top, bottom, edge = key
+        image = surface(width, height, 14, top, bottom, edge,
+                        header_height=getattr(self, "header_height", None))
+        self.photo = ImageTk.PhotoImage(image, master=self)
         self.itemconfigure(self.background_id, image=self.photo)
+        self._render_key = key
+
+    def destroy(self):
+        if self._render_job is not None:
+            self.after_cancel(self._render_job)
+        super().destroy()
 
 
 def card(parent, title, glyph, column, row=0, span=1):
@@ -140,14 +194,30 @@ class Dashboard:
         header.create_text(89,52,anchor="w",text="Rozpoznawanie znaków drogowych",fill=DIM,font=("Segoe UI",11))
         chip = header.create_text(0,37,anchor="e",text="CNN v3   /   YOLO v1",fill="#b2c9e6",font=("Segoe UI",10))
         dot = header.create_oval(0,0,0,0,fill="#45da92",outline="")
-        def draw_header(event):
+        header.render_job = None
+        header.render_size = None
+        def render_header():
+            header.render_job = None
+            if not header.winfo_exists():
+                return
+            size = (header.winfo_width(), header.winfo_height())
+            if min(size) < 2 or size == header.render_size:
+                return
             gradient = Image.new("RGB",(3,2))
             gradient.putdata([rgb(c) for c in ("#0d1625","#172c48","#101827","#0b1320","#101f34","#0d1521")])
-            header.photo = ImageTk.PhotoImage(gradient.resize((event.width,event.height),Image.Resampling.BILINEAR),master=root)
+            header.photo = ImageTk.PhotoImage(gradient.resize(size,Image.Resampling.BILINEAR),master=root)
             header.itemconfigure(backdrop,image=header.photo)
+            header.render_size = size
+        def draw_header(event):
             header.coords(chip,event.width-24,37)
             x = header.bbox(chip)[0] - 15
             header.coords(dot,x,33,x+8,41)
+            if header.render_size is None:
+                render_header()
+                return
+            if header.render_job is not None:
+                header.after_cancel(header.render_job)
+            header.render_job = header.after(Surface.RESIZE_DELAY_MS, render_header)
         header.bind("<Configure>",draw_header)
         self.pages, self.buttons = {}, {}
         rail = tk.Frame(root, bg="#101a2b", width=146, padx=6, pady=19)
