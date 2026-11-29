@@ -1,6 +1,6 @@
 # Próba pełnej sceny
 
-W trybie „Całe zdjęcie” wczytaj plik i kliknij „Wykryj znaki”.
+Kliknij „Wczytaj”, wybierz zdjęcie i kliknij „Rozpoznaj znaki”.
 
 | Zdjęcie | Wynik próby z zapisanymi wagami YOLO v1 i CNN v3 |
 | --- | --- |

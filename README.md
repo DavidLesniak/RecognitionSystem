@@ -24,15 +24,21 @@ wystarczy wykonać ostatnie polecenie w folderze `RecognitionSystem`. Skrypt
 .\.venv\Scripts\python.exe check_environment.py
 ```
 
-## Rozpoznawanie znaków na całym zdjęciu
+## Rozpoznawanie znaków
 
-Wybierz tryb **Całe zdjęcie**, kliknij **Wczytaj zdjęcie**, a następnie **Wykryj znaki**.
-YOLO v1 zaznacza ramki na scenie. CNN v3 i moduł weryfikacji oceniają osobno każdy
-wycinek z oryginalnej rozdzielczości. Kliknij ramkę lub miniaturę, aby obejrzeć
-wycinek, nazwę znaku i miary CNN. Pewność detekcji YOLO jest podana osobno pod
-przyciskami. Przełącznik **Grad-CAM** zaznacza na czerwono obszary wspierające
-wybraną klasę. **Filtry wycinka** otwierają osobne okno edycji wybranego wycinka. Po zmianie filtrów
-kliknij **Klasyfikuj**. Zmiana zaznaczenia otwiera oryginalny wycinek.
+Kliknij **Wczytaj**, wybierz zdjęcie ulicy lub zbliżenie znaku i kliknij **Rozpoznaj znaki**.
+YOLO v1 szuka znaków na zdjęciu. CNN v3 i weryfikator oceniają każdy wykryty
+wycinek. Kliknij ramkę lub miniaturę, aby zobaczyć nazwę znaku, miary CNN
+i pewność detekcji YOLO.
+
+Gdy YOLO nie zwróci ramki, aplikacja sprawdza, czy w centrum zdjęcia widać duży
+kształt o cechach tarczy znaku. Jeśli tak, CNN klasyfikuje całe zdjęcie, a panel
+oznacza wynik jako zbliżenie. Gdy oba sprawdzenia nic nie znajdą, aplikacja
+wyświetla „Brak rozpoznania”. Ocena CNN dotyczy proponowanej klasy znaku.
+
+Przełącznik **Mapa Grad-CAM** zaznacza obszary wspierające wybraną klasę.
+**Filtry** działają na bieżącym obrazie. Po edycji zdjęcia kliknij **Rozpoznaj znaki**,
+a po edycji wycinka wybranego z ramki kliknij **Klasyfikuj wycinek**.
 
 Zakładka **Statystyki** pokazuje wyniki CNN v3 na 4298 oznaczonych wycinkach PTSD
 bez filtrów. Każdy wiersz macierzy odpowiada prawdziwej klasie, a kolumna klasie
@@ -42,7 +48,7 @@ przewidzianej. Puste komórki mają wartość zero.
 
 ## Edycja zdjęć
 
-W trybie „Pojedynczy znak” przycisk „Wczytaj zdjęcie” otwiera plik i pokazuje jego nazwę oraz wymiary.
+Przycisk „Wczytaj” otwiera zdjęcie i pokazuje jego nazwę oraz wymiary.
 Po lewej stronie widać podgląd zdjęcia, a po prawej decyzję modelu i panel „Filtry”.
 
 Ustaw jasność, kontrast, nasycenie, gamma, wyostrzanie, odszumianie lub
@@ -56,7 +62,7 @@ co ułatwia odtworzenie edycji. Zapis jest dostępny po przeliczeniu podglądu.
 
 ## Klasyfikacja i weryfikacja
 
-Wczytaj zdjęcie znaku i kliknij „Klasyfikuj”. Panel „Decyzja modelu”
+Wczytaj zdjęcie znaku i kliknij „Rozpoznaj znaki”. Panel „Predykcja modelu”
 pokazuje kod i nazwę znaku, ocenę wiarygodności oraz pewność, margines i entropię
 dla obrazu widocznego w podglądzie. Przy `WARN` lub `REJECT` aplikacja
 pokazuje też drugi najbardziej prawdopodobny znak i jego wynik. Po zmianie
@@ -80,11 +86,9 @@ Ocena opisuje wiarygodność predykcji według [reguł v3](modul_weryfikacji/v3/
 
 ## Przykład do sprawdzenia
 
-1. Rozpakuj `PTSD_znaki.zip` i otwórz w aplikacji zdjęcie
-   `PTSD_znaki/test/A-1/2019_0719_142601_003 0157_0.jpg`.
-2. Kliknij „Klasyfikuj”. Ustaw jasność na `+15` i ponów klasyfikację
-   po odświeżeniu podglądu.
-3. W przeprowadzonej próbie obie wersje zdjęcia dały wynik `A-1` i ocenę `ACCEPT`.
+1. Otwórz [zdjęcie ronda w Strzegomiu](docs/scene-demo/06-C-12.jpg).
+2. Kliknij „Rozpoznaj znaki”. W próbie z zapisanymi wagami pojawiło się pięć ramek.
+3. Wybierz miniaturę C-12 i włącz „Mapa Grad-CAM”, aby zobaczyć obszary istotne dla tej predykcji.
 
 Przykład z oceną `REJECT` i pełniejsze wyniki prób są w [opisie integracji](docs/classifier-integration.md#sprawdzenie-aplikacji-na-zapisanym-modelu).
 

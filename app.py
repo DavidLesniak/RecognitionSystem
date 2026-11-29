@@ -30,7 +30,7 @@ DECISION_COLORS = {
     "WARN": ("#fff3d4", "#704b00"),
     "REJECT": ("#fae8e6", "#8c2f28"),
 }
-NO_PREDICTION = "Kliknij „Klasyfikuj”, aby zobaczyć wynik."
+NO_PREDICTION = "Wczytaj zdjęcie, a następnie kliknij „Rozpoznaj znaki”."
 SIGN_LABELS_PATH = V3_MODEL.with_name("etykiety_znaki.csv")
 WORKSPACE = "#080f1b"
 SURFACE = CARD
@@ -171,8 +171,8 @@ class DecisionPanel(tk.Frame):
         c.create_text(66,50,text=subtitle,anchor="nw",width=max(80,c.winfo_width()-77),
                       fill="white",font=("Segoe UI",11),tags="copy")
 
-    def show_message(self, message):
-        self.paint(TILE, BLUE, "Oczekiwanie na wynik", message)
+    def show_message(self, message, heading="Oczekiwanie na wynik"):
+        self.paint(TILE, BLUE, heading, message)
         self.value.configure(text="—")
         self.confidence = 0
         self.draw_bar()
@@ -180,7 +180,7 @@ class DecisionPanel(tk.Frame):
             val.configure(text="—")
         self.detail.configure(text="")
 
-    def show_result(self, prediction, assessment, class_names, sign_labels):
+    def show_result(self, prediction, assessment, class_names, sign_labels, *, closeup=False):
         code = prediction.class_name
         verdict = assessment["decision"]
         bg, fg = {"ACCEPT": ("#1b7958", "#55e69f"), "WARN": ("#59421b", "#ffdc85"),
@@ -197,6 +197,8 @@ class DecisionPanel(tk.Frame):
             runner = sorted(range(len(class_names)), key=prediction.probabilities.__getitem__, reverse=True)[1]
             code = class_names[runner]
             text = f"Drugi wynik   {code} · {sign_labels.get(code, '')} ({prediction.probabilities[runner]:.1%})"
+        if closeup:
+            text = "Zbliżenie · CNN ocenił cały kadr. YOLO nie wskazał ramki." + ("\n" + text if text else "")
         self.detail.configure(text=text)
 
 
@@ -210,6 +212,7 @@ class ImageViewer:
         self.heat_job = None
         self.current_prediction = None
         self.scene = None
+        self.scene_settings = None
         self.signs = []
         self.selected_sign = None
         self.scene_analyzer = SceneAnalyzer()
@@ -235,15 +238,7 @@ class ImageViewer:
 
         self.dashboard = Dashboard(root)
         review = self.dashboard.top
-        image_card = card(review, "Obraz znaku", "photo", 0)
-        toolbar = tk.Frame(image_card, bg=CARD)
-        toolbar.pack(fill="x", pady=(0, 8))
-        self.mode = tk.StringVar(value="Pojedynczy znak")
-        self.mode_buttons = {}
-        for mode in ("Pojedynczy znak", "Całe zdjęcie"):
-            button = ttk.Button(toolbar, text=mode, command=lambda value=mode: self.change_mode(value))
-            button.pack(side="left", padx=(0, 4))
-            self.mode_buttons[mode] = button
+        image_card = card(review, "Zdjęcie", "photo", 0)
         self.open_button = ttk.Button(image_card.master, text="Wczytaj", image=icon(root,"folder",18),
                                       compound="left", command=self.choose_image)
         self.open_button.place(relx=1, x=-13, y=10, anchor="ne")
@@ -288,10 +283,9 @@ class ImageViewer:
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.pack(anchor="w")
         crop_slot = ttk.Frame(details, height=138)
-        # Panel wycinka pojawia się po wybraniu trybu całej sceny.
+        crop_slot.pack(fill="both", expand=True, pady=(4, 0))
         crop_slot.pack_propagate(False)
-        self.crop_slot = crop_slot
-        self.crop_preview = ttk.Label(crop_slot, anchor="center", text="Wycinek wykrytego znaku")
+        self.crop_preview = ttk.Label(crop_slot, anchor="center", text="")
         self.crop_preview.pack(fill="both", expand=True)
         self.crop_preview.bind("<Configure>", self.schedule_preview)
 
@@ -300,7 +294,7 @@ class ImageViewer:
         self.info_label = info_label
         info_label.pack(fill="x", pady=(18, 8))
         self.filter_dialog = tk.Toplevel(root)
-        self.filter_dialog.title("Filtry wycinka")
+        self.filter_dialog.title("Filtry")
         self.filter_dialog.withdraw()
         self.filter_dialog.transient(root)
         self.filter_dialog.protocol("WM_DELETE_WINDOW", self.filter_dialog.withdraw)
@@ -348,22 +342,19 @@ class ImageViewer:
         actions = self.dashboard.tools
         buttons = ttk.Frame(actions)
         buttons.pack(fill="x")
-        self.detect_button = ttk.Button(buttons, text="Wykryj znaki", command=self.detect_scene)
-        self.classify_button = ttk.Button(buttons, text="Klasyfikuj",
+        self.classify_button = ttk.Button(buttons, text="Rozpoznaj znaki",
                                          command=self.start_classification, style="Primary.TButton")
         self.reset_button = ttk.Button(buttons, text="Przywróć oryginał", command=self.reset)
         self.save_button = ttk.Button(buttons, text="Zapisz wynik", command=self.save)
-        self.filter_toggle = ttk.Button(buttons, text="Filtry wycinka", command=self.toggle_filters)
-        for i, button in enumerate((self.detect_button, self.classify_button, self.filter_toggle,
-                                    self.save_button, self.reset_button)):
-            glyph = ("detect","prediction","filters","save","reset")[i]
+        self.filter_toggle = ttk.Button(buttons, text="Filtry", command=self.toggle_filters)
+        for i, (button, glyph) in enumerate(((self.classify_button, "detect"), (self.filter_toggle, "filters"),
+                                             (self.save_button, "save"), (self.reset_button, "reset"))):
             button.configure(image=icon(root,glyph,21), compound="left")
             button.grid(row=i//2,column=i%2,sticky="nsew",padx=2,pady=2)
             buttons.columnconfigure(i%2, weight=1, uniform="tools")
         buttons.pack_configure(fill="both", expand=True)
-        for row in range(3):
+        for row in range(2):
             buttons.rowconfigure(row, weight=1)
-        self.reset_button.grid_configure(columnspan=2)
         self.status = tk.StringVar(value="Gotowe.")
         status_label = ttk.Label(sidebar, textvariable=self.status, style="Muted.TLabel")
         status_label.pack(fill="x")
@@ -402,16 +393,11 @@ class ImageViewer:
             self.update_classify_button()
 
     def set_busy(self, busy):
+        busy = busy or self.scene_future is not None
         self.open_button.configure(state="disabled" if busy else "normal")
-        for name, button in self.mode_buttons.items():
-            button.configure(state="disabled" if busy or self.scene_future else "normal",
-                             style="Selected.Thumb.TButton" if name==self.mode.get() else "Thumb.TButton")
-        self.detect_button.configure(state="normal" if self.scene is not None and self.mode.get() == "Całe zdjęcie" and not busy and not self.scene_future else "disabled")
-        if self.scene_future:
-            self.open_button.configure(state="disabled")
         enabled = self.image is not None
         for widget in self.widgets:
-            widget.configure(state="normal" if enabled else "disabled")
+            widget.configure(state="normal" if enabled and self.scene_future is None else "disabled")
         self.combo.configure(state="readonly" if enabled else "disabled")
         self.reset_button.configure(state="normal" if enabled and not busy else "disabled")
         valid = enabled and not busy and self.edit_job is None and self.result is not None and self.settings() == self.applied_settings
@@ -420,13 +406,14 @@ class ImageViewer:
 
     def update_classify_button(self):
         available = self.can_classify()
-        self.classify_button.configure(state="normal" if available else "disabled")
+        self.classify_button.configure(text="Klasyfikuj wycinek" if self.selected_sign is not None else "Rozpoznaj znaki",
+                                       state="normal" if available else "disabled")
 
     def can_classify(self):
         return (self.image is not None and self.result is not None
                 and self.future is None and self.edit_job is None
                 and self.settings() == self.applied_settings
-                and self.classification_future is None)
+                and self.scene_future is None and self.classification_future is None)
 
     def toggle_heat(self):
         if not self.show_heat.get() or self.heatmap is not None:
@@ -466,11 +453,11 @@ class ImageViewer:
             self.status.set(f"Błąd Grad-CAM: {error}")
         self.render_preview()
 
-    def display_prediction(self, prediction, assessment):
+    def display_prediction(self, prediction, assessment, *, closeup=False):
         self.current_prediction = prediction
         self.heat_button.configure(state="disabled" if self.heat_future else "normal")
         self.decision_panel.show_result(prediction, assessment, self.classifier.class_names,
-                                        self.sign_labels)
+                                        self.sign_labels, closeup=closeup)
 
     def clear_classification(self):
         self.current_prediction = self.heatmap = None
@@ -478,7 +465,8 @@ class ImageViewer:
         self.heat_button.configure(state="disabled")
         if self.result is not None:
             self.schedule_preview()
-        self.decision_panel.show_message(NO_PREDICTION)
+        action = "Klasyfikuj wycinek" if self.selected_sign is not None else "Rozpoznaj znaki"
+        self.decision_panel.show_message(f"Kliknij „{action}”, aby zobaczyć wynik.")
 
     def classify_image(self, image):
         if self.classifier is None:
@@ -493,6 +481,14 @@ class ImageViewer:
             return
         image = self.result
         self.clear_classification()
+        if self.selected_sign is None:
+            self.decision_panel.show_message("Trwa analiza zdjęcia…")
+            self.status.set("")
+            self.scene_future = self.classification_executor.submit(
+                self.scene_analyzer.analyze, image, self.classify_image)
+            self.set_busy(True)
+            self.scene_job = self.root.after(60, self.finish_scene, image)
+            return
         self.decision_panel.show_message("Klasyfikowanie…")
         self.classification_future = self.classification_executor.submit(self.classify_image, image)
         self.update_classify_button()
@@ -514,8 +510,7 @@ class ImageViewer:
             return
         self.display_prediction(prediction, assessment)
         self.status.set("Zakończono klasyfikację zdjęcia.")
-        self.dashboard.record(self.source_path.name, prediction, assessment,
-                              image=cv2.cvtColor(make_preview(image, 48, 36), cv2.COLOR_BGR2RGB))
+        self.record_prediction(image, prediction, assessment)
 
     def choose_image(self):
         path = filedialog.askopenfilename(parent=self.root, title="Wybierz zdjęcie", filetypes=[
@@ -533,70 +528,56 @@ class ImageViewer:
         except (OSError, ValueError, cv2.error) as error:
             messagebox.showerror("Błąd odczytu", str(error), parent=self.root)
             return
-        self.scene, self.source_path = image, Path(path)
+        self.source_path = Path(path)
         self.source_sha256 = hashlib.sha256(data).hexdigest()
         height, width = image.shape[:2]
         self.info.set(f"Plik: {self.source_path.name}  |  Wymiary: {width} × {height} px")
-        self.activate_mode()
-
-    def change_mode(self, mode):
-        if self.mode.get() != mode:
-            self.mode.set(mode)
-            self.activate_mode()
-
-    def activate_mode(self):
-        if self.future is not None or self.scene_future is not None:
-            return
-        if self.edit_job:
-            self.root.after_cancel(self.edit_job)
-            self.edit_job = None
+        self.scene = self.scene_settings = None
         self.signs = []
         self.selected_sign = None
         self.refresh_strip()
-        self.clear_classification()
-        self.crop_preview.configure(image="", text="Wycinek wykrytego znaku")
-        self.crop_slot.pack(fill="both", expand=True, pady=(4, 0))
-        self.image = self.scene if self.mode.get() == "Pojedynczy znak" else None
-        self.result = None
-        if self.image is not None:
-            self.reset()
-        else:
-            self.render_preview()
-            self.status.set("Wybierz zdjęcie ulicy, a następnie kliknij „Wykryj znaki”.")
-            self.set_busy(False)
+        self.image = image
+        self.reset()
+        self.status.set("")
 
-    def detect_scene(self):
-        if self.scene is None or self.scene_future or self.future:
-            return
-        self.activate_mode()
-        self.status.set("Wykrywanie i klasyfikacja znaków…")
-        self.scene_future = self.classification_executor.submit(
-            self.scene_analyzer.analyze, self.scene, self.classify_image)
-        self.set_busy(True)
-        self.scene_job = self.root.after(60, self.finish_scene)
-
-    def finish_scene(self):
+    def finish_scene(self, image):
         if not self.scene_future.done():
-            self.scene_job = self.root.after(60, self.finish_scene)
+            self.scene_job = self.root.after(60, self.finish_scene, image)
             return
         future, self.scene_future = self.scene_future, None
         self.scene_job = None
-        self.set_busy(False)
-        try:
-            self.signs = future.result()
-        except Exception as error:
-            self.status.set(f"Błąd analizy zdjęcia: {error}")
+        self.set_busy(self.future is not None)
+        if image is not self.result or not self.can_classify():
             return
+        try:
+            signs = future.result()
+        except Exception as error:
+            self.decision_panel.show_message("Możesz ponowić analizę.", "Błąd analizy")
+            self.status.set(str(error))
+            return
+        if not signs:
+            self.decision_panel.show_message("Nie znaleziono znaku na tym zdjęciu.", "Brak rozpoznania")
+            return
+        if signs[0].source == "closeup":
+            sign = signs[0]
+            self.display_prediction(sign.prediction, sign.assessment, closeup=True)
+            self.record_prediction(image, sign.prediction, sign.assessment)
+            self.render_preview()
+            return
+
+        self.scene = image
+        self.scene_settings = self.applied_settings
+        self.signs = signs
         self.refresh_strip()
-        if self.signs:
-            for sign in self.signs:
-                x1, y1, x2, y2 = sign.box
-                thumb = make_preview(self.scene[y1:y2, x1:x2], 48, 36)
-                self.dashboard.record(self.source_path.name, sign.prediction, sign.assessment,
-                                      image=cv2.cvtColor(thumb, cv2.COLOR_BGR2RGB))
-            self.select_sign(0)
-        else:
-            self.status.set("Nie wykryto znaków na zdjęciu.")
+        for sign in signs:
+            x1, y1, x2, y2 = sign.box
+            self.record_prediction(image[y1:y2, x1:x2], sign.prediction, sign.assessment)
+        self.select_sign(0)
+
+    def record_prediction(self, image, prediction, assessment):
+        thumb = make_preview(image, 48, 36)
+        self.dashboard.record(self.source_path.name, prediction, assessment,
+                              image=cv2.cvtColor(thumb, cv2.COLOR_BGR2RGB))
 
     def refresh_strip(self):
         self.strip.delete("all")
@@ -731,20 +712,21 @@ class ImageViewer:
         if self.resize_job is not None:
             self.root.after_cancel(self.resize_job)
             self.resize_job = None
-        scene_mode = self.mode.get() == "Całe zdjęcie"
         detail = self.heatmap if self.show_heat.get() and self.heatmap is not None else self.result
-        image = self.scene if scene_mode else detail
-        if self.result is not None:
+        image = self.scene if self.signs else detail
+        if detail is not None and (self.signs or self.current_prediction is not None):
             crop = make_preview(detail, min(260, max(1, self.crop_preview.winfo_width() - 4)),
                                 min(132, max(1, self.crop_preview.winfo_height() - 4)), enlarge=True)
             self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
             self.crop_preview.configure(image=self.crop_photo, text="")
+        else:
+            self.crop_preview.configure(image="", text="")
         if image is None:
             return
         preview = make_preview(image, max(1, self.preview.winfo_width() - 4),
                                max(1, self.preview.winfo_height() - 4), enlarge=True)
         self.preview_size = preview.shape[1], preview.shape[0]
-        if scene_mode and self.signs:
+        if self.signs:
             preview = preview.copy()
             scale_x = preview.shape[1] / image.shape[1]
             scale_y = preview.shape[0] / image.shape[0]
@@ -792,6 +774,8 @@ class ImageViewer:
                                        self.result, self.applied_settings)
         if self.selected_sign is not None:
             metadata["source_box_xyxy"] = self.signs[self.selected_sign].box
+            if self.scene_settings != EditSettings():
+                metadata["settings_before_crop"] = asdict(self.scene_settings)
         try:
             save_experiment(path, self.result, metadata)
         except (OSError, ValueError, cv2.error) as error:

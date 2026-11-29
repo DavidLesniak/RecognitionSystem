@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import time
 import threading
 import tkinter as tk
@@ -13,7 +14,9 @@ import cv2
 import numpy as np
 
 from app import ImageViewer, read_image
+from classifier_adapter import Prediction
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
+from scene_analysis import DetectedSign
 
 
 class ProcessingTests(unittest.TestCase):
@@ -75,6 +78,51 @@ class ProcessingTests(unittest.TestCase):
 
 
 class EditorTests(unittest.TestCase):
+    def test_one_action_routes_closeup_scene_and_no_result(self):
+        prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
+        assessment = {"decision": "ACCEPT", "margin": 0.98, "entropy": 0.06}
+        box = DetectedSign((5, 6, 31, 33), 0.9, prediction, assessment)
+        closeup = DetectedSign((0, 0, 64, 48), None, prediction, assessment, "closeup")
+        root = tk.Tk()
+        root.withdraw()
+        viewer = ImageViewer(root)
+        viewer.classifier = SimpleNamespace(class_names=("B-20", "A-7"))
+        viewer.sign_labels = {"B-20": "STOP"}
+        try:
+            with TemporaryDirectory() as directory:
+                path = Path(directory) / "test.png"
+                cv2.imwrite(str(path), np.zeros((48, 64, 3), np.uint8))
+                with patch("app.filedialog.askopenfilename", return_value=str(path)), patch.object(
+                    viewer.scene_analyzer, "analyze", side_effect=([closeup], [box], [])
+                ):
+                    for stage in ("closeup", "scene", "empty"):
+                        viewer.open_button.invoke()
+                        self.assertEqual(viewer.classify_button.cget("text"), "Rozpoznaj znaki")
+                        self.assertIsNone(viewer.current_prediction)
+                        viewer.classify_button.invoke()
+                        self.assertTrue(viewer.classify_button.instate(["disabled"]))
+                        deadline = time.monotonic() + 5
+                        while viewer.scene_future is not None and time.monotonic() < deadline:
+                            root.update()
+                            time.sleep(0.005)
+                        self.assertIsNone(viewer.scene_future)
+                        if stage == "closeup":
+                            self.assertEqual(viewer.current_prediction, prediction)
+                            self.assertIn("cały kadr", viewer.decision_panel.detail.cget("text"))
+                            self.assertEqual(viewer.signs, [])
+                        elif stage == "scene":
+                            self.assertEqual(viewer.selected_sign, 0)
+                            self.assertEqual(viewer.signs, [box])
+                            self.assertEqual(viewer.image.shape[:2], (27, 26))
+                        else:
+                            self.assertIsNone(viewer.current_prediction)
+                            self.assertFalse(viewer.signs)
+                            self.assertEqual(viewer.decision_panel.banner_text[1], "Brak rozpoznania")
+                            self.assertTrue(viewer.heat_button.instate(["disabled"]))
+                    self.assertEqual(len(viewer.dashboard.tables[0].tree.get_children()), 2)
+        finally:
+            viewer.close()
+
     def test_visible_window_settles_and_allows_save(self):
         root = tk.Tk()
         viewer = ImageViewer(root)
