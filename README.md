@@ -32,7 +32,7 @@ wycinek z oryginalnej rozdzielczości. Kliknij ramkę lub miniaturę, aby obejrz
 wycinek, nazwę znaku i miary CNN. Pewność detekcji YOLO jest podana osobno pod
 przyciskami. Przełącznik **Grad-CAM** zaznacza na czerwono obszary wspierające
 wybraną klasę. **Filtry wycinka** otwierają osobne okno edycji wybranego wycinka. Po zmianie filtrów
-kliknij **Klasyfikuj zdjęcie**. Zmiana zaznaczenia otwiera oryginalny wycinek.
+kliknij **Klasyfikuj**. Zmiana zaznaczenia otwiera oryginalny wycinek.
 
 Zakładka **Statystyki** pokazuje wyniki CNN v3 na 4298 oznaczonych wycinkach PTSD
 bez filtrów. Każdy wiersz macierzy odpowiada prawdziwej klasie, a kolumna klasie
@@ -56,7 +56,7 @@ co ułatwia odtworzenie edycji. Zapis jest dostępny po przeliczeniu podglądu.
 
 ## Klasyfikacja i weryfikacja
 
-Wczytaj zdjęcie znaku i kliknij „Klasyfikuj zdjęcie”. Panel „Decyzja modelu”
+Wczytaj zdjęcie znaku i kliknij „Klasyfikuj”. Panel „Decyzja modelu”
 pokazuje kod i nazwę znaku, ocenę wiarygodności oraz pewność, margines i entropię
 dla obrazu widocznego w podglądzie. Przy `WARN` lub `REJECT` aplikacja
 pokazuje też drugi najbardziej prawdopodobny znak i jego wynik. Po zmianie
@@ -82,7 +82,7 @@ Ocena opisuje wiarygodność predykcji według [reguł v3](modul_weryfikacji/v3/
 
 1. Rozpakuj `PTSD_znaki.zip` i otwórz w aplikacji zdjęcie
    `PTSD_znaki/test/A-1/2019_0719_142601_003 0157_0.jpg`.
-2. Kliknij „Klasyfikuj zdjęcie”. Ustaw jasność na `+15` i ponów klasyfikację
+2. Kliknij „Klasyfikuj”. Ustaw jasność na `+15` i ponów klasyfikację
    po odświeżeniu podglądu.
 3. W przeprowadzonej próbie obie wersje zdjęcia dały wynik `A-1` i ocenę `ACCEPT`.
 

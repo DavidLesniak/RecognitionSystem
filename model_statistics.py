@@ -36,7 +36,8 @@ def build_statistics(parent):
     canvas = tk.Canvas(frame, background="#101c2b", highlightthickness=0)
     canvas.grid(row=0, column=0, sticky="nsew")
     for orient, axis, row, col in [("horizontal", "x", 1, 0), ("vertical", "y", 0, 1)]:
-        bar = ttk.Scrollbar(frame, orient=orient, command=getattr(canvas, axis + "view"))
+        bar = ttk.Scrollbar(frame, orient=orient, style=f"History.{orient.title()}.TScrollbar",
+                            command=getattr(canvas, axis + "view"))
         bar.grid(row=row, column=col, sticky="ew" if row else "ns")
         canvas.configure(**{axis + "scrollcommand": bar.set})
     cell_w, cell_h = 48, 27

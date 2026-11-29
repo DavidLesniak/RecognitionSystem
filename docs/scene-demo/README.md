@@ -12,11 +12,11 @@ To przykłady działania interfejsu. Trafność 97,84% w zakładce statystyk dot
 
 ## Zrzuty z uruchomionej aplikacji
 
-[Analiza sceny](recognitionsystem-scena.png) · [Grad-CAM](recognitionsystem-gradcam.png) · [Macierz pomyłek](recognitionsystem-statystyki.png)
+[Pojedynczy znak](recognitionsystem-pojedynczy.png) · [Analiza sceny](recognitionsystem-scena.png) · [Grad-CAM](recognitionsystem-gradcam.png) · [Macierz pomyłek](recognitionsystem-statystyki.png)
 
 ## Zdjęcia źródłowe
 
-Fotografie przedstawiono w zmniejszonej wersji. Zrzuty analizy i Grad-CAM zawierają fotografię ronda z zaznaczeniami aplikacji. Fotografia i jej opracowania są dostępne na warunkach podanej licencji.
+Fotografie przedstawiono w zmniejszonej wersji. Zrzut trybu pojedynczego znaku zawiera kadr znaku STOP ze zdjęcia drogi przy Przedwojowie (Aw58, CC BY 4.0). Zrzuty analizy i Grad-CAM zawierają fotografię ronda z zaznaczeniami aplikacji. Fotografia i jej opracowania są dostępne na warunkach podanej licencji.
 
 - Aw58, [Strzegom, DK5, znaki drogowe przed rondem Błogosławionego Księdza Jerzego Popiełuszki - 2023.09 .12.jpg](https://commons.wikimedia.org/wiki/File:Strzegom,_DK5,_znaki_drogowe_przed_rondem_B%C5%82ogos%C5%82awionego_Ksi%C4%99dza_Jerzego_Popie%C5%82uszki_-_2023.09_.12.jpg). [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0).
 

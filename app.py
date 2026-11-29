@@ -11,6 +11,8 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 import numpy as np
 
+from ui_icons import icon
+from PIL import Image, ImageDraw, ImageFilter, ImageTk
 from dashboard import Surface, Dashboard, card, label, performance, CARD, TILE, LINE, DIM, BLUE
 from scene_analysis import SceneAnalyzer
 from classifier_adapter import ClassifierAdapter, V3_MODEL
@@ -28,9 +30,9 @@ DECISION_COLORS = {
     "WARN": ("#fff3d4", "#704b00"),
     "REJECT": ("#fae8e6", "#8c2f28"),
 }
-NO_PREDICTION = "Kliknij „Klasyfikuj zdjęcie”, aby zobaczyć wynik."
+NO_PREDICTION = "Kliknij „Klasyfikuj”, aby zobaczyć wynik."
 SIGN_LABELS_PATH = V3_MODEL.with_name("etykiety_znaki.csv")
-WORKSPACE = "#0b1220"
+WORKSPACE = "#080f1b"
 SURFACE = CARD
 INK = "#edf5fc"
 MUTED = "#acc1d4"
@@ -74,6 +76,7 @@ def configure_styles(root):
     style = ttk.Style(root)
     style.theme_use("clam")
     root.configure(background=WORKSPACE)
+    style.configure(".", font=("Segoe UI", 10))
     style.configure("TFrame", background=SURFACE)
     style.configure("TLabel", background=SURFACE, foreground=INK)
     style.configure("Workspace.TFrame", background=WORKSPACE)
@@ -115,14 +118,29 @@ class DecisionPanel(tk.Frame):
         self.banner = Surface(self, bg=CARD, height=110)
         self.banner.pack(fill="x")
         self.banner.bind("<Configure>", self.draw_verdict)
-        self.value = label(self, "", 18, bold=True)
-        self.value.pack(anchor="w", pady=(22, 4))
+        score = tk.Frame(self, bg=CARD)
+        score.pack(fill="x", pady=(20, 3))
+        label(score,"Pewność modelu",11,bold=True).pack(side="left")
+        self.value = label(score, "", 19, bold=True)
+        self.value.pack(side="right")
         self.bar = tk.Canvas(self,height=9,bg=CARD,highlightthickness=0)
         self.confidence = 0
         self.bar.bind("<Configure>",self.draw_bar)
         self.bar.pack(fill="x", pady=(4, 9))
+        tk.Frame(self, bg=LINE, height=1).pack(fill="x", pady=(10, 11))
+        metrics = tk.Frame(self, bg=CARD)
+        metrics.pack(fill="x")
+        self.metric_values = []
+        for i, title in enumerate(("Margines", "Entropia")):
+            metrics.columnconfigure(i, weight=1, uniform="score")
+            col = tk.Frame(metrics, bg=CARD)
+            col.grid(row=0,column=i,sticky="ew")
+            label(col,title,10,DIM).pack(anchor="w")
+            val = label(col,"—",15,bold=True)
+            val.pack(anchor="w")
+            self.metric_values.append(val)
         self.detail = label(self, "", 10, DIM, justify="left")
-        self.detail.pack(fill="x")
+        self.detail.pack(fill="x", pady=(4, 0))
         self.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(80,e.width-4)))
         self.show_message(NO_PREDICTION)
 
@@ -132,11 +150,11 @@ class DecisionPanel(tk.Frame):
         w = max(9,bar.winfo_width()-5)
         bar.create_line(5,5,w,5,width=8,capstyle="round",fill=TILE)
         if self.confidence:
-            bar.create_line(5,5,5+(w-5)*self.confidence,5,width=8,capstyle="round",fill="#52dbac")
+            bar.create_line(5,5,5+(w-5)*self.confidence,5,width=8,capstyle="round",fill=self.banner.edge)
 
     def paint(self, bg, fg, heading, subtitle):
         self.banner.top, self.banner.bottom, self.banner.edge = bg, {
-            "#105039":"#123b36", "#59421b":"#382b21", "#612d38":"#382237"}.get(bg,TILE), fg
+            "#1b7958":"#114e40", "#59421b":"#382b21", "#612d38":"#382237"}.get(bg,TILE), fg
         self.banner_text = (fg, heading, subtitle)
         self.draw_verdict()
 
@@ -145,35 +163,40 @@ class DecisionPanel(tk.Frame):
         c.render()
         c.delete("copy")
         fg, heading, subtitle = self.banner_text
-        symbol = {"#105039":"✓", "#59421b":"!", "#612d38":"×"}.get(c.top, "·")
+        symbol = {"#1b7958":"✓", "#59421b":"!", "#612d38":"×"}.get(c.top, "·")
         c.create_oval(14,33,53,72,fill=fg,outline="",tags="copy")
         c.create_text(34,52,text=symbol,fill=c.bottom,font=("Segoe UI",19,"bold"),tags="copy")
-        c.create_text(66,24,text=heading,anchor="nw",fill=fg,font=("Segoe UI",11,"bold"),tags="copy")
+        title = heading.split("   ·   ")[0] if c.winfo_width() < 295 else heading
+        c.create_text(66,24,text=title,anchor="nw",fill="white",font=("Segoe UI",13,"bold"),tags="copy")
         c.create_text(66,50,text=subtitle,anchor="nw",width=max(80,c.winfo_width()-77),
                       fill="white",font=("Segoe UI",11),tags="copy")
 
     def show_message(self, message):
         self.paint(TILE, BLUE, "Oczekiwanie na wynik", message)
-        self.value.configure(text="Pewność   —")
+        self.value.configure(text="—")
         self.confidence = 0
         self.draw_bar()
-        self.detail.configure(text="Margines   —      Entropia   —")
+        for val in self.metric_values:
+            val.configure(text="—")
+        self.detail.configure(text="")
 
     def show_result(self, prediction, assessment, class_names, sign_labels):
         code = prediction.class_name
         verdict = assessment["decision"]
-        bg, fg = {"ACCEPT": ("#105039", "#75ffc1"), "WARN": ("#59421b", "#ffdc85"),
+        bg, fg = {"ACCEPT": ("#1b7958", "#55e69f"), "WARN": ("#59421b", "#ffdc85"),
                   "REJECT": ("#612d38", "#ffa9b4")}[verdict]
         self.paint(bg, fg, verdict + "   ·   " + {"ACCEPT":"Zaakceptowano","WARN":"Ostrzeżenie",
                    "REJECT":"Odrzucono"}[verdict], code + "   " + sign_labels.get(code, ""))
-        self.value.configure(text=f"Pewność   {prediction.confidence:.1%}".replace(".", ","))
+        self.value.configure(text=f"{prediction.confidence:.1%}".replace(".", ","))
         self.confidence = prediction.confidence
         self.draw_bar()
-        text = f'Margines   {assessment["margin"]*100:.1f} p.p.      Entropia   {assessment["entropy"]:.3f}'
+        self.metric_values[0].configure(text=f'{assessment["margin"]*100:.1f} p.p.'.replace(".", ",", 1))
+        self.metric_values[1].configure(text=f'{assessment["entropy"]:.3f}'.replace(".", ","))
+        text = ""
         if verdict != "ACCEPT":
             runner = sorted(range(len(class_names)), key=prediction.probabilities.__getitem__, reverse=True)[1]
             code = class_names[runner]
-            text += f"\nDrugi wynik   {code} · {sign_labels.get(code, '')} ({prediction.probabilities[runner]:.1%})"
+            text = f"Drugi wynik   {code} · {sign_labels.get(code, '')} ({prediction.probabilities[runner]:.1%})"
         self.detail.configure(text=text)
 
 
@@ -210,25 +233,20 @@ class ImageViewer:
         root.protocol("WM_DELETE_WINDOW", self.close)
         configure_styles(root)
 
-        style = ttk.Style(root)
-        style.configure("History.Treeview", background=CARD, fieldbackground=CARD, foreground=INK,
-                        rowheight=26, borderwidth=0, font=("Segoe UI", 10))
-        style.configure("History.Treeview.Heading", background=TILE, foreground=DIM, relief="flat",
-                        font=("Segoe UI", 9, "bold"))
-        style.configure("Confidence.Horizontal.TProgressbar", background="#42d699",
-                        troughcolor=TILE, borderwidth=0, thickness=9)
         self.dashboard = Dashboard(root)
         review = self.dashboard.top
-        image_card = card(review, "Obraz znaku", "", 0)
+        image_card = card(review, "Obraz znaku", "photo", 0)
         toolbar = tk.Frame(image_card, bg=CARD)
         toolbar.pack(fill="x", pady=(0, 8))
         self.mode = tk.StringVar(value="Pojedynczy znak")
-        self.mode_box = ttk.Combobox(toolbar, textvariable=self.mode, state="readonly",
-                                     values=("Całe zdjęcie", "Pojedynczy znak"), width=18)
-        self.mode_box.pack(side="left")
-        self.mode_box.bind("<<ComboboxSelected>>", lambda event: self.activate_mode())
-        self.open_button = ttk.Button(toolbar, text="Wczytaj zdjęcie", command=self.choose_image)
-        self.open_button.pack(side="left", padx=(8, 0))
+        self.mode_buttons = {}
+        for mode in ("Pojedynczy znak", "Całe zdjęcie"):
+            button = ttk.Button(toolbar, text=mode, command=lambda value=mode: self.change_mode(value))
+            button.pack(side="left", padx=(0, 4))
+            self.mode_buttons[mode] = button
+        self.open_button = ttk.Button(image_card.master, text="Wczytaj", image=icon(root,"folder",18),
+                                      compound="left", command=self.choose_image)
+        self.open_button.place(relx=1, x=-13, y=10, anchor="ne")
         panel = ttk.Frame(image_card)
         panel.pack(fill="both", expand=True)
         panel.grid_propagate(False)
@@ -239,28 +257,34 @@ class ImageViewer:
         self.preview.bind("<Configure>", self.schedule_preview)
 
         self.preview.bind("<Button-1>", self.select_at_pointer)
-        self.strip = tk.Canvas(panel, height=82, highlightthickness=0, background=SURFACE)
-        self.strip.grid(row=1, column=0, sticky="ew")
-        self.strip_bar = ttk.Scrollbar(panel, orient="horizontal", command=self.strip.xview)
+        self.carousel = tk.Frame(panel, bg=CARD)
+        self.carousel.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        self.carousel.columnconfigure(1, weight=1)
+        self.strip = tk.Canvas(self.carousel, height=68, highlightthickness=0, bd=0,
+                               xscrollincrement=72, background=CARD)
+        self.strip.grid(row=0, column=1, sticky="ew")
+        self.arrows = []
+        for column, direction, name in ((0,-1,"back"),(2,1,"next")):
+            arrow = ttk.Button(self.carousel, image=icon(root,name,16), style="Thumb.TButton",
+                               command=lambda d=direction:self.strip.xview_scroll(d,"units"))
+            arrow.grid(row=0, column=column, sticky="ns", padx=2)
+            self.arrows.append(arrow)
         def scroll_thumbnails(first, last):
-            self.strip_bar.set(first, last)
-            if self.signs and float(last) - float(first) < 0.999:
-                self.strip_bar.grid()
-            else:
-                self.strip_bar.grid_remove()
+            for arrow, available in zip(self.arrows,(float(first)>0.001,float(last)<0.999)):
+                arrow.configure(state="normal" if available else "disabled")
         self.strip.configure(xscrollcommand=scroll_thumbnails)
-        self.strip_bar.grid(row=2, column=0, sticky="ew")
+        self.strip.bind("<MouseWheel>", self.scroll_wheel)
         self.thumb_photos = []
         self.thumbnail_widgets = []
         self.preview_size = None
         self.refresh_strip()
 
-        sidebar = card(review, "Predykcja modelu", "\ue9f9", 1)
+        sidebar = card(review, "Predykcja modelu", "prediction", 1)
         details = performance(review)
         self.decision_panel = DecisionPanel(sidebar)
         self.decision_panel.pack(fill="x")
         self.show_heat = tk.BooleanVar()
-        self.heat_button = ttk.Checkbutton(details, text="Grad-CAM dla wybranej klasy",
+        self.heat_button = ttk.Checkbutton(details, style="Heat.TCheckbutton", text="  Mapa Grad-CAM",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.pack(anchor="w")
         crop_slot = ttk.Frame(details, height=138)
@@ -272,7 +296,7 @@ class ImageViewer:
         self.crop_preview.bind("<Configure>", self.schedule_preview)
 
         self.info = tk.StringVar(value="Wybierz zdjęcie, aby rozpocząć.")
-        info_label = ttk.Label(sidebar, textvariable=self.info, wraplength=370, style="Workspace.TLabel")
+        info_label = ttk.Label(sidebar, textvariable=self.info, wraplength=370, style="Muted.TLabel")
         self.info_label = info_label
         info_label.pack(fill="x", pady=(18, 8))
         self.filter_dialog = tk.Toplevel(root)
@@ -325,15 +349,21 @@ class ImageViewer:
         buttons = ttk.Frame(actions)
         buttons.pack(fill="x")
         self.detect_button = ttk.Button(buttons, text="Wykryj znaki", command=self.detect_scene)
-        self.classify_button = ttk.Button(buttons, text="Klasyfikuj zdjęcie",
+        self.classify_button = ttk.Button(buttons, text="Klasyfikuj",
                                          command=self.start_classification, style="Primary.TButton")
         self.reset_button = ttk.Button(buttons, text="Przywróć oryginał", command=self.reset)
         self.save_button = ttk.Button(buttons, text="Zapisz wynik", command=self.save)
         self.filter_toggle = ttk.Button(buttons, text="Filtry wycinka", command=self.toggle_filters)
         for i, button in enumerate((self.detect_button, self.classify_button, self.filter_toggle,
                                     self.save_button, self.reset_button)):
-            button.grid(row=i//2,column=i%2,sticky="ew",padx=2,pady=2)
+            glyph = ("detect","prediction","filters","save","reset")[i]
+            button.configure(image=icon(root,glyph,21), compound="left")
+            button.grid(row=i//2,column=i%2,sticky="nsew",padx=2,pady=2)
             buttons.columnconfigure(i%2, weight=1, uniform="tools")
+        buttons.pack_configure(fill="both", expand=True)
+        for row in range(3):
+            buttons.rowconfigure(row, weight=1)
+        self.reset_button.grid_configure(columnspan=2)
         self.status = tk.StringVar(value="Gotowe.")
         status_label = ttk.Label(sidebar, textvariable=self.status, style="Muted.TLabel")
         status_label.pack(fill="x")
@@ -373,7 +403,9 @@ class ImageViewer:
 
     def set_busy(self, busy):
         self.open_button.configure(state="disabled" if busy else "normal")
-        self.mode_box.configure(state="disabled" if busy or self.scene_future else "readonly")
+        for name, button in self.mode_buttons.items():
+            button.configure(state="disabled" if busy or self.scene_future else "normal",
+                             style="Selected.Thumb.TButton" if name==self.mode.get() else "Thumb.TButton")
         self.detect_button.configure(state="normal" if self.scene is not None and self.mode.get() == "Całe zdjęcie" and not busy and not self.scene_future else "disabled")
         if self.scene_future:
             self.open_button.configure(state="disabled")
@@ -481,7 +513,9 @@ class ImageViewer:
             self.decision_panel.show_message(f"Błąd klasyfikacji: {error}")
             return
         self.display_prediction(prediction, assessment)
-        self.dashboard.record(self.source_path.name, prediction, assessment)
+        self.status.set("Zakończono klasyfikację zdjęcia.")
+        self.dashboard.record(self.source_path.name, prediction, assessment,
+                              image=cv2.cvtColor(make_preview(image, 48, 36), cv2.COLOR_BGR2RGB))
 
     def choose_image(self):
         path = filedialog.askopenfilename(parent=self.root, title="Wybierz zdjęcie", filetypes=[
@@ -504,6 +538,11 @@ class ImageViewer:
         height, width = image.shape[:2]
         self.info.set(f"Plik: {self.source_path.name}  |  Wymiary: {width} × {height} px")
         self.activate_mode()
+
+    def change_mode(self, mode):
+        if self.mode.get() != mode:
+            self.mode.set(mode)
+            self.activate_mode()
 
     def activate_mode(self):
         if self.future is not None or self.scene_future is not None:
@@ -551,7 +590,10 @@ class ImageViewer:
         self.refresh_strip()
         if self.signs:
             for sign in self.signs:
-                self.dashboard.record(self.source_path.name, sign.prediction, sign.assessment)
+                x1, y1, x2, y2 = sign.box
+                thumb = make_preview(self.scene[y1:y2, x1:x2], 48, 36)
+                self.dashboard.record(self.source_path.name, sign.prediction, sign.assessment,
+                                      image=cv2.cvtColor(thumb, cv2.COLOR_BGR2RGB))
             self.select_sign(0)
         else:
             self.status.set("Nie wykryto znaków na zdjęciu.")
@@ -562,24 +604,38 @@ class ImageViewer:
             button.destroy()
         self.thumbnail_widgets.clear()
         self.thumb_photos.clear()
-        self.strip.grid_remove()
-        self.strip_bar.grid_remove()
+        self.carousel.grid_remove()
         if not self.signs:
             return
-        self.strip.grid()
+        self.carousel.grid()
         x = 0
         for index, sign in enumerate(self.signs):
             left, top, right, bottom = sign.box
             crop = make_preview(self.scene[top:bottom, left:right], 65, 40, enlarge=True)
             photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
             self.thumb_photos.append(photo)
-            button = ttk.Button(self.strip, image=photo, text=f"{index + 1} · {sign.prediction.class_name}",
-                                compound="top", command=lambda i=index: self.select_sign(i))
+            button = ttk.Button(self.strip, image=photo, text=sign.prediction.class_name,
+                                style="Thumb.TButton", compound="top", command=lambda i=index: self.select_sign(i))
             self.thumbnail_widgets.append(button)
-            self.strip.create_window(x, 2, anchor="nw", window=button)
-            x += max(65, button.winfo_reqwidth()) + 6
-        self.strip.configure(scrollregion=(0, 0, x, 82))
+            button.bind("<MouseWheel>", self.scroll_wheel)
+            button.bind("<FocusIn>", lambda event, i=index: self.reveal_thumbnail(i))
+            self.strip.create_window(x, 2, anchor="nw", width=68, height=62, window=button)
+            x += 72
+        self.strip.configure(scrollregion=(0, 0, x, 68))
         self.strip.xview_moveto(0)
+
+    def scroll_wheel(self, event):
+        if event.delta:
+            self.strip.xview_scroll(-1 if event.delta > 0 else 1, "units")
+        return "break"
+
+    def reveal_thumbnail(self, index):
+        left = self.strip.canvasx(0)
+        right = left + self.strip.winfo_width()
+        start = index * 72
+        if start < left or start + 68 > right:
+            origin = start if start < left else start + 72 - self.strip.winfo_width()
+            self.strip.xview_moveto(max(0, origin) / (72 * len(self.signs)))
 
     def select_at_pointer(self, event):
         if not self.signs or not self.preview_size:
@@ -602,7 +658,8 @@ class ImageViewer:
         left, top, right, bottom = sign.box
         self.selected_sign = index
         for i, button in enumerate(self.thumbnail_widgets):
-            button.configure(style="Primary.TButton" if i == index else "TButton")
+            button.configure(style="Selected.Thumb.TButton" if i == index else "Thumb.TButton")
+        self.reveal_thumbnail(index)
         self.image = self.scene[top:bottom, left:right].copy()
         self.reset()
         self.display_prediction(sign.prediction, sign.assessment)
@@ -684,8 +741,8 @@ class ImageViewer:
             self.crop_preview.configure(image=self.crop_photo, text="")
         if image is None:
             return
-        preview = make_preview(image, max(1, self.preview.winfo_width() - 12),
-                               max(1, self.preview.winfo_height() - 12))
+        preview = make_preview(image, max(1, self.preview.winfo_width() - 4),
+                               max(1, self.preview.winfo_height() - 4), enlarge=True)
         self.preview_size = preview.shape[1], preview.shape[0]
         if scene_mode and self.signs:
             preview = preview.copy()
@@ -699,10 +756,17 @@ class ImageViewer:
                 cv2.rectangle(preview, start, end, color, 2)
                 cv2.putText(preview, str(index + 1), (start[0], max(16, start[1])),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
-        success, encoded = cv2.imencode(".png", preview)
-        if not success:
-            raise ValueError("Nie można przygotować podglądu.")
-        self.photo = tk.PhotoImage(master=self.root, data=encoded.tobytes(), format="png")
+        width, height = max(1, self.preview.winfo_width()), max(1, self.preview.winfo_height())
+        foreground = Image.fromarray(cv2.cvtColor(preview, cv2.COLOR_BGR2RGB))
+        # Zachowujemy proporcje i środek zdjęcia, także przy przeliczaniu klikniętej ramki.
+        matte = foreground.resize((32,32), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(4))
+        matte = Image.blend(Image.new("RGB", matte.size, "#0c1626"), matte, 0.12)
+        display = matte.resize((width,height), Image.Resampling.BILINEAR)
+        display.paste(foreground, ((width-foreground.width)//2, (height-foreground.height)//2))
+        mask = Image.new("L", display.size)
+        ImageDraw.Draw(mask).rounded_rectangle((0,0,width-1,height-1), radius=9, fill=255)
+        display.putalpha(mask)
+        self.photo = ImageTk.PhotoImage(display, master=self.root)
         self.preview.configure(image=self.photo, text="")
 
     def save(self):
