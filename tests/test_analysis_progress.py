@@ -2,6 +2,7 @@
 
 from concurrent.futures import Future
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import time
 import tkinter as tk
@@ -16,9 +17,12 @@ from classifier_adapter import Prediction
 
 class AnalysisProgressTests(unittest.TestCase):
     def setUp(self):
+        self.history_directory = TemporaryDirectory()
+        self.addCleanup(self.history_directory.cleanup)
+        history_path = Path(self.history_directory.name) / "history.sqlite3"
         self.root = tk.Tk()
         self.root.withdraw()
-        self.viewer = ImageViewer(self.root)
+        self.viewer = ImageViewer(self.root, history_path=history_path)
         self.viewer.image = np.full((24, 32, 3), 100, np.uint8)
         self.viewer.reset()
         self.root.update()
