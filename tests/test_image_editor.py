@@ -79,6 +79,35 @@ class ProcessingTests(unittest.TestCase):
 
 
 class EditorTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        archive = patch("recognition_history.default_history_path", return_value=Path(directory.name) / "history.sqlite3")
+        archive.start()
+        self.addCleanup(archive.stop)
+
+    def test_archive_survives_restart_but_session_starts_empty(self):
+        prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
+        image = np.full((16, 16, 3), 130, np.uint8)
+        first = ImageViewer(tk.Tk())
+        try:
+            first.dashboard.record("stop.png", prediction, {"decision": "ACCEPT"}, image)
+        finally:
+            first.close()
+        second = ImageViewer(tk.Tk())
+        try:
+            session, archive = second.dashboard.tables
+            self.assertFalse(session.tree.get_children())
+            second.dashboard.show("Historia")
+            items = archive.tree.get_children()
+            self.assertEqual(len(items), 1)
+            item = items[0]
+            self.assertEqual(archive.tree.set(item, "sign"), "B-20")
+            self.assertRegex(archive.tree.set(item, "date"), r"^\d{4}-\d{2}-\d{2}$")
+            self.assertTrue(archive.tree.item(item, "image"))
+        finally:
+            second.close()
+
     def test_gradcam_tracks_selected_crop_and_reports_empty_map(self):
         prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
         assessment = {"decision": "ACCEPT", "margin": 0.98, "entropy": 0.06}

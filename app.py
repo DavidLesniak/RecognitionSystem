@@ -157,7 +157,7 @@ class DecisionPanel(tk.Frame):
 
 
 class ImageViewer:
-    def __init__(self, root):
+    def __init__(self, root, *, history_path=None):
         self.root = root
         self.image = self.result = self.source_path = self.applied_settings = None
         self.source_sha256 = None
@@ -193,7 +193,7 @@ class ImageViewer:
         root.protocol("WM_DELETE_WINDOW", self.close)
         configure_styles(root)
 
-        self.dashboard = Dashboard(root)
+        self.dashboard = Dashboard(root, history_path=history_path)
         image_card = self.dashboard.image_panel
         photo_header = tk.Frame(image_card, bg=CARD)
         photo_header.pack(fill="x", pady=(0, 10))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
@@ -93,6 +94,8 @@ class HistoryTable(tk.Frame):
         self._row_counter = 0
         self._last_layout_width = 0
         self._compact = compact
+        if not compact:
+            self.columns = (*self.columns, "date")
         self._preview_width = 34 if compact else 62
         self._thumbnail_size = (34, 25) if compact else (42, 30)
         self.rowconfigure(0, weight=1)
@@ -106,7 +109,9 @@ class HistoryTable(tk.Frame):
         self.tree.column("#0", width=self._preview_width,
                          minwidth=self._preview_width, stretch=False, anchor="center")
         headings = ("Zdjęcie", "Znak", "Pewność  ?", "Decyzja  ?", "Godzina")
-        self._minimums = dict(zip(self.columns, (78, 42, 68, 68, 60) if compact else (110, 66, 76, 88, 86)))
+        if not compact:
+            headings += ("Data",)
+        self._minimums = dict(zip(self.columns, (78, 42, 68, 68, 60) if compact else (110, 66, 76, 88, 86, 100)))
         for key, title, minimum in zip(self.columns, headings, self._minimums.values()):
             topic = {"score": "Pewność modelu", "verdict": "Decyzja"}.get(key)
             self.tree.heading(key, text=title, anchor="w")
@@ -142,14 +147,20 @@ class HistoryTable(tk.Frame):
             x += width
         show_help(self.tree, topic, x, 28)
 
-    def insert_record(self, values: tuple[str, str, str, str, str], image=None) -> str:
-        """Dodaje najnowszy rekord na górze i zwraca identyfikator wiersza."""
+    def clear_records(self):
+        self.tree.delete(*self.tree.get_children())
+        self._photos.clear()
+        self._row_counter = 0
+        self._hovered = ""
+
+    def insert_record(self, values: tuple[str, ...], image=None, *, position=0) -> str:
+        """Umieszcza rekord w wybranym miejscu listy."""
         decision = str(values[3]).strip().lower()
         tags = ["even" if self._row_counter % 2 == 0 else "odd"]
         self._row_counter += 1
         if decision in {"accept", "warn", "reject"}:
             tags.append(decision)
-        item = self.tree.insert("", 0, values=values, tags=tags)
+        item = self.tree.insert("", position, values=values, tags=tags)
         photo = self._make_thumbnail(image)
         if photo is not None:
             self._photos[item] = photo
@@ -161,8 +172,8 @@ class HistoryTable(tk.Frame):
         if source is None:
             return None
         try:
-            if isinstance(source, (str, Path)):
-                with Image.open(source) as opened:
+            if isinstance(source, (str, Path, bytes)):
+                with Image.open(BytesIO(source) if isinstance(source, bytes) else source) as opened:
                     image = opened.convert("RGB")
             elif isinstance(source, Image.Image):
                 image = source.convert("RGB")
@@ -203,7 +214,7 @@ class HistoryTable(tk.Frame):
         self.tree.configure(displaycolumns=columns)
         minimum = sum(self._minimums[key] for key in columns)
         extra = max(0, width - minimum)
-        weights = dict(zip(self.columns, (4, 1, 2, 2, 2)))
+        weights = dict(zip(self.columns, (4, 1, 2, 2, 2, 2)))
         scale = sum(weights[key] for key in columns)
         for key in columns:
             self.tree.column(key, width=self._minimums[key] + extra * weights[key] // scale)

@@ -1,4 +1,5 @@
 """Powierzchnie i nawigacja aplikacji RecognitionSystem."""
+import sqlite3
 import tkinter as tk
 from tkinter import ttk
 from functools import lru_cache
@@ -6,6 +7,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 from datetime import datetime
 from history_view import HistoryTable
+from recognition_history import RecognitionHistory
 from ui_background import GradientCanvas, HEADER
 from ui_icons import icon
 from model_statistics import build_statistics
@@ -200,7 +202,11 @@ def panel(parent, *, inset=18):
 
 
 class Dashboard:
-    def __init__(self, root):
+    def __init__(self, root, *, history_path=None):
+        self.archive = RecognitionHistory(history_path)
+        self.archive_before = None
+        self.archive_error = ""
+        self.active_page = None
         install_buttons(root)
         install_heat_switch(root, ttk.Style(root))
         header = GradientCanvas(root, HEADER)
@@ -237,8 +243,14 @@ class Dashboard:
         history.master.pack_propagate(False)
         history.master.grid(row=1, column=1, sticky="nsew", padx=(2, 14), pady=(10, 12))
         label(history, "Historia tej sesji", 12, bold=True).pack(anchor="w", pady=(0, 6))
+        archive_page = self.pages["Historia"]
+        bar = tk.Frame(archive_page, bg=CARD, padx=10, pady=5)
+        bar.pack(side="bottom", fill="x", padx=14, pady=(0, 10))
+        self.archive_notice = label(bar, "", 9, DIM)
+        self.archive_notice.pack(side="left")
+        self.older_button = ttk.Button(bar, text="Wczytaj starsze", command=lambda: self.load_archive(older=True))
         self.tables = []
-        for index, host in enumerate((history, self.pages["Historia"])):
+        for index, host in enumerate((history, archive_page)):
             table = HistoryTable(host, compact=index == 0)
             table.pack(fill="both", expand=True, padx=14 if index else 0, pady=12 if index else 0)
             self.tables.append(table)
@@ -253,9 +265,43 @@ class Dashboard:
         page.pack(fill="both", expand=True)
         if name == "Statystyki" and not page.winfo_children():
             build_statistics(page)
+        if name == "Historia" and self.active_page != name:
+            self.load_archive()
+        self.active_page = name
+
+    def load_archive(self, *, older=False):
+        table = self.tables[1]
+        try:
+            rows = self.archive.page(self.archive_before if older else None, limit=101)
+        except (sqlite3.Error, OSError):
+            self.archive_notice.configure(text="Nie udało się odczytać lokalnego archiwum.")
+            return
+        if not older:
+            table.clear_records()
+        for row_id, timestamp, filename, sign, score, verdict, thumbnail in rows[:100]:
+            day, time = timestamp.split("T", 1)
+            values = (filename, sign, f"{score:.1%}".replace(".", ","), verdict, time, day)
+            table.insert_record(values, thumbnail, position="end")
+            self.archive_before = row_id
+        if len(rows) > 100:
+            self.older_button.pack(side="right")
+        else:
+            self.older_button.pack_forget()
+        self.archive_notice.configure(text=self.archive_error or (
+            "Historia ze wszystkich sesji" if rows or older else "Brak zapisanych rozpoznań."))
 
     def record(self, filename, prediction, assessment, image=None):
-        values = (filename, prediction.class_name, f"{prediction.confidence:.1%}".replace(".", ","),
-                  assessment["decision"], datetime.now().strftime("%H:%M:%S"))
-        for table in self.tables:
-            table.insert_record(values, image=image)
+        when = datetime.now()
+        score = f"{prediction.confidence:.1%}".replace(".", ",")
+        values = (filename, prediction.class_name, score, assessment["decision"], when.strftime("%H:%M:%S"))
+        self.tables[0].insert_record(values, image=image)
+        try:
+            self.archive.append(when, filename, prediction.class_name, prediction.confidence,
+                                assessment["decision"], image)
+        except (sqlite3.Error, OSError):
+            self.archive_error = "Część wyników tej sesji nie została zapisana na dysku."
+            self.archive_notice.configure(text=self.archive_error)
+            return
+        if self.active_page == "Historia":
+            self.tables[1].insert_record((*values, when.date().isoformat()), image=image)
+            self.archive_notice.configure(text=self.archive_error or "Historia ze wszystkich sesji")
