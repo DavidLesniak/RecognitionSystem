@@ -80,15 +80,17 @@ def install_buttons(root):
     root.button_images = []
     for name, base, lower, border, pad in (
         ("TButton", "#21314a", "#19263b", "#314058", (9, 5)),
-        ("Primary.TButton", "#205d9c", "#173c6e", "#2a73ba", (9, 5)),
+        ("Primary.TButton", "#2279c6", "#17559e", "#469ce5", (12, 9)),
         ("Nav.TButton", "#101a2b", "#101a2b", "#101a2b", (10, 10)),
         ("Selected.Nav.TButton", "#1c508a", "#173964", "#2564a1", (10, 10)),
         ("Thumb.TButton", "#1c293d", "#162236", "#2c3c52", (3, 2)),
         ("Selected.Thumb.TButton", "#174578", "#153453", "#4fc2ff", (3, 2)),
     ):
         states = []
-        for top, bottom, line in ((base, lower, border), ("#142135","#131f31","#203048"),
-                                  ("#214c79","#173457",BLUE), ("#2a4565","#20334d","#427099")):
+        primary = name == "Primary.TButton"
+        focus = ("#1e70bb", "#16529a", "#8bdfff") if primary else ("#214c79", "#173457", BLUE)
+        hover = ("#2885cd", "#1a63a8", "#66c6ff") if primary else ("#2a4565", "#20334d", "#427099")
+        for top, bottom, line in ((base, lower, border), ("#142135","#131f31","#203048"), focus, hover):
             # Tk kafelkuje środek tekstury. Większy kafel ogranicza liczbę operacji rysowania.
             image = surface(25, 25, 8, top, bottom, line)
             if name == "Selected.Nav.TButton":
@@ -106,6 +108,7 @@ def install_buttons(root):
         style.configure(name, padding=pad, foreground=TEXT, background=CARD,
                         anchor="w" if "Nav" in name else "center",
                         font=("Segoe UI", 10, "normal" if name in ("TButton","Nav.TButton") else "bold"))
+    style.configure("Tool.TButton", anchor="w", padding=(12, 6))
 
 
 
@@ -121,8 +124,8 @@ def install_heat_switch(root, style):
     root.button_images.extend(images)
     style.element_create("Heat.switch","image",images[0],("disabled",images[2]),("selected",images[1]))
     style.layout("Heat.TCheckbutton",[("Checkbutton.padding",{"sticky":"ew","children":[
-        ("Heat.switch",{"side":"left"}),("Checkbutton.label",{"side":"left"})]})])
-    style.configure("Heat.TCheckbutton",padding=(0,5),font=("Segoe UI",10))
+        ("Heat.switch",{"side":"right"}),("Checkbutton.label",{"side":"left"})]})])
+    style.configure("Heat.TCheckbutton",padding=(12,7),font=("Segoe UI",10))
 
 
 def label(parent, text, size=10, color=TEXT, bold=False, **kw):
@@ -171,13 +174,17 @@ class Surface(tk.Canvas):
         super().destroy()
 
 
-def card(parent, title, glyph, column, row=0, span=1, *, help_topic=None):
+def card(parent, title, glyph, column, row=0, span=1, *, rows=1, fit_height=False, help_topic=None):
     outer = Surface(parent, bg=BG, width=1, height=1)
     outer.top, outer.bottom, outer.edge = "#1b2b44", CARD, LINE
     outer.header_height = 52
-    outer.grid(row=row, column=column, columnspan=span, sticky="nsew", padx=(0, 10) if column<2 else 0, pady=(10, 0) if row else 0)
+    outer.grid(row=row, column=column, columnspan=span, rowspan=rows, sticky="nsew",
+               padx=(0, 10) if column<2 else 0, pady=(10, 0) if row else 0)
     inner = tk.Frame(outer, bg=CARD)
-    inner.place(x=13, y=51, relwidth=1, relheight=1, width=-26, height=-63)
+    if fit_height:
+        inner.pack(fill="both", expand=True, padx=13, pady=(51, 12))
+    else:
+        inner.place(x=13, y=51, relwidth=1, relheight=1, width=-26, height=-63)
     outer.create_image(25, 27, image=icon(parent.winfo_toplevel(), glyph, 25))
     title_item = outer.create_text(46, 26, text=title, fill=TEXT, font=("Segoe UI", 13, "bold"), anchor="w")
     if help_topic:
@@ -238,10 +245,22 @@ class Dashboard:
         self.top = self.pages["Główna"]
         for col, weight in enumerate((38,31,31)):
             self.top.columnconfigure(col, weight=weight, uniform="stage")
-        self.top.rowconfigure(0, weight=1)
-        self.top.rowconfigure(1, minsize=215)
-        history = card(self.top, "Historia weryfikacji", "history", 0, 1, 2)
-        self.tools = card(self.top, "Narzędzia analizy", "filters", 2, 1)
+        self.top.rowconfigure(1, weight=1)
+        self.top.rowconfigure(2, minsize=215)
+        history = card(self.top, "Historia weryfikacji", "history", 0, 2, 2)
+        self.tools = card(self.top, "Narzędzia analizy", "filters", 2, 1, rows=2, fit_height=True)
+        stats = performance(self.top)
+
+        def fit_history(event):
+            # Na niższym ekranie narzędzia i historia mogą korzystać z tych samych wierszy.
+            fits = event.height >= stats.master.winfo_reqheight() + self.tools.master.winfo_reqheight() + 195
+            span = 3 if fits else 2
+            if history.master.grid_info()["columnspan"] != span:
+                history.master.grid_configure(columnspan=span, padx=0 if fits else (0, 10))
+                self.tools.master.grid_configure(rowspan=1 if fits else 2)
+                self.top.rowconfigure(2, minsize=175 if fits else 215)
+
+        self.top.bind("<Configure>", fit_history, add="+")
         self.tables = []
         for index, host in enumerate((history, self.pages["Historia"])):
             table = HistoryTable(host, compact=index == 0)
@@ -276,7 +295,7 @@ def performance(parent):
         r = row[i]/sum(row) if sum(row) else 0
         stats.append((p,r,2*p*r/(p+r) if p+r else 0))
     values = [correct/total] + [sum(col)/len(codes) for col in zip(*stats)]
-    box = card(parent, "Wskaźniki modelu", "bars", 2)
+    box = card(parent, "Wskaźniki modelu", "bars", 2, fit_height=True)
     label(box, f"CNN v3   ·   {total} wycinków PTSD", 10, DIM).pack(anchor="w")
     tiles = tk.Frame(box,bg=CARD,height=98)
     tiles.pack(fill="x",pady=(12,12))
@@ -290,10 +309,9 @@ def performance(parent):
             t.render()
             t.delete("metric")
             for y,txt,fg,size in ((21,g,c,18),(48,n,DIM,10),(74,f"{v:.1%}".replace(".",","),TEXT,16)):
-                if y == 21 and event.width < 65:
-                    continue
                 font_size = size if event.width >= 78 else max(8, round(size * event.width / 78))
-                t.create_text(event.width/2,y,text=txt,fill=fg,
+                x = (event.width-20)/2 if y == 21 and event.width < 78 else event.width/2
+                t.create_text(x,y,text=txt,fill=fg,
                               font=("Segoe UI",font_size,"bold" if y != 48 else "normal"),tags="metric")
         tile.bind("<Configure>",redraw)
     average = tk.Frame(box, bg=CARD)
@@ -302,6 +320,4 @@ def performance(parent):
     average_label = label(average, "Precyzja, czułość i F1 · średnia makro", 9, DIM, justify="left")
     average_label.pack(side="left")
     box.bind("<Configure>", lambda event: average_label.configure(wraplength=max(80, event.width-30)), add="+")
-    tk.Frame(box,bg=LINE,height=1).pack(fill="x",pady=14)
-    label(box,"Podgląd znaku",13,bold=True).pack(anchor="w")
     return box

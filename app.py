@@ -13,7 +13,7 @@ import numpy as np
 
 from ui_icons import icon
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
-from dashboard import Surface, Dashboard, card, label, performance, CARD, TILE, LINE, DIM, BLUE
+from dashboard import Surface, Dashboard, card, label, CARD, TILE, LINE, DIM, BLUE
 from metric_help import HelpButton
 from heatmap_view import heat_colors, overlay_heat
 from scene_analysis import SceneAnalyzer
@@ -244,7 +244,7 @@ class ImageViewer:
 
         self.dashboard = Dashboard(root)
         review = self.dashboard.top
-        image_card = card(review, "Zdjęcie", "photo", 0)
+        image_card = card(review, "Zdjęcie", "photo", 0, rows=2)
         self.open_button = ttk.Button(image_card.master, text="Wczytaj", image=icon(root,"folder",18),
                                       compound="left", command=self.choose_image)
         self.open_button.place(relx=1, x=-13, y=10, anchor="ne")
@@ -258,6 +258,17 @@ class ImageViewer:
         self.preview.bind("<Configure>", self.schedule_preview)
 
         self.preview.bind("<Button-1>", self.select_at_pointer)
+        self.heat_legend = tk.Frame(self.preview, bg="#111c2c", padx=8, pady=3,
+                                    highlightbackground="#394c61", highlightthickness=1)
+        scale = heat_colors(np.linspace(0, 1, 84, dtype=np.float32)[None, :], (84, 6))
+        self.scale_photo = tk.PhotoImage(data=cv2.imencode(".png", scale)[1].tobytes())
+        label(self.heat_legend, "Słaby", 9).pack(side="left")
+        tk.Label(self.heat_legend, image=self.scale_photo, bd=0, bg=self.heat_legend["bg"]).pack(side="left", padx=5)
+        label(self.heat_legend, "Silny", 9).pack(side="left")
+        self.heat_note = tk.Label(self.preview, bg="#111c2c", fg=INK, font=("Segoe UI", 9),
+                                  padx=8, pady=4, justify="left")
+        for widget in (self.heat_note, self.heat_legend, *self.heat_legend.winfo_children()):
+            widget.bind("<Button-1>", self.select_at_pointer)
         self.carousel = tk.Frame(panel, bg=CARD)
         self.carousel.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         self.carousel.columnconfigure(1, weight=1)
@@ -280,26 +291,10 @@ class ImageViewer:
         self.preview_size = None
         self.refresh_strip()
 
-        sidebar = card(review, "Predykcja modelu", "prediction", 1, help_topic="Decyzja")
-        details = performance(review)
+        sidebar = card(review, "Predykcja modelu", "prediction", 1, rows=2, help_topic="Decyzja")
         self.decision_panel = DecisionPanel(sidebar)
         self.decision_panel.pack(fill="x")
         self.show_heat = tk.BooleanVar()
-        self.heat_button = ttk.Checkbutton(details, style="Heat.TCheckbutton", text="  Mapa Grad-CAM",
-                                          variable=self.show_heat, command=self.toggle_heat, state="disabled")
-        self.heat_button.pack(anchor="w")
-        crop_slot = ttk.Frame(details, height=138)
-        crop_slot.pack(fill="both", expand=True, pady=(4, 0))
-        crop_slot.pack_propagate(False)
-        self.heat_legend = ttk.Frame(crop_slot)
-        scale = heat_colors(np.linspace(0, 1, 96, dtype=np.float32)[None, :], (96, 7))
-        self.scale_photo = tk.PhotoImage(data=cv2.imencode(".png", scale)[1].tobytes())
-        ttk.Label(self.heat_legend, text="Słaby", style="Muted.TLabel").pack(side="left")
-        ttk.Label(self.heat_legend, image=self.scale_photo).pack(side="left", padx=5)
-        ttk.Label(self.heat_legend, text="Silny", style="Muted.TLabel").pack(side="left")
-        self.crop_preview = ttk.Label(crop_slot, anchor="center", justify="center", text="")
-        self.crop_preview.pack(fill="both", expand=True)
-        self.crop_preview.bind("<Configure>", self.schedule_preview)
 
         self.info = tk.StringVar(value="Wybierz zdjęcie, aby rozpocząć.")
         info_label = ttk.Label(sidebar, textvariable=self.info, wraplength=370, style="Muted.TLabel")
@@ -352,21 +347,24 @@ class ImageViewer:
         ttk.Label(controls, text="Podgląd na żywo. Gamma poniżej 1 rozjaśnia.", style="Muted.TLabel").grid(
             row=7, column=0, columnspan=3, sticky="w", pady=(6, 0))
         actions = self.dashboard.tools
-        buttons = ttk.Frame(actions)
-        buttons.pack(fill="x")
-        self.classify_button = ttk.Button(buttons, text="Rozpoznaj znaki",
-                                         command=self.start_classification, style="Primary.TButton")
-        self.reset_button = ttk.Button(buttons, text="Przywróć oryginał", command=self.reset)
-        self.save_button = ttk.Button(buttons, text="Zapisz wynik", command=self.save)
-        self.filter_toggle = ttk.Button(buttons, text="Filtry", command=self.toggle_filters)
-        for i, (button, glyph) in enumerate(((self.classify_button, "detect"), (self.filter_toggle, "filters"),
-                                             (self.save_button, "save"), (self.reset_button, "reset"))):
-            button.configure(image=icon(root,glyph,21), compound="left")
-            button.grid(row=i//2,column=i%2,sticky="nsew",padx=2,pady=2)
-            buttons.columnconfigure(i%2, weight=1, uniform="tools")
-        buttons.pack_configure(fill="both", expand=True)
-        for row in range(2):
-            buttons.rowconfigure(row, weight=1)
+        actions.columnconfigure(0, weight=1)
+        self.classify_button = ttk.Button(actions, text="Rozpoznaj znaki", style="Primary.TButton",
+                                          image=icon(root, "detect", 22, "#f2fbff"), compound="left",
+                                          command=self.start_classification)
+        self.classify_button.grid(row=0, column=0, sticky="ew", pady=(1, 14))
+        self.filter_toggle = ttk.Button(actions, text="Filtry", style="Tool.TButton", command=self.toggle_filters,
+                                        image=icon(root, "filters", 20), compound="left")
+        self.filter_toggle.grid(row=1, column=0, sticky="ew")
+        self.heat_button = ttk.Checkbutton(actions, text="Mapa Grad-CAM", style="Heat.TCheckbutton",
+                                          variable=self.show_heat, command=self.toggle_heat, state="disabled")
+        self.heat_button.grid(row=2, column=0, sticky="ew", pady=(3, 0))
+        tk.Frame(actions, bg=LINE, height=1).grid(row=3, column=0, sticky="ew", pady=(10, 12))
+        self.save_button = ttk.Button(actions, text="Zapisz wynik", style="Tool.TButton", command=self.save,
+                                      image=icon(root, "save", 20), compound="left")
+        self.save_button.grid(row=4, column=0, sticky="ew", pady=(0, 5))
+        self.reset_button = ttk.Button(actions, text="Przywróć oryginał", style="Tool.TButton", command=self.reset,
+                                       image=icon(root, "reset", 20), compound="left")
+        self.reset_button.grid(row=5, column=0, sticky="ew")
         self.status = tk.StringVar(value="Gotowe.")
         status_label = ttk.Label(sidebar, textvariable=self.status, style="Muted.TLabel")
         status_label.pack(fill="x")
@@ -635,8 +633,10 @@ class ImageViewer:
         if not self.signs or not self.preview_size:
             return
         width, height = self.preview_size
-        x = (event.x - (self.preview.winfo_width() - width) / 2) * self.scene.shape[1] / width
-        y = (event.y - (self.preview.winfo_height() - height) / 2) * self.scene.shape[0] / height
+        local_x = event.x_root - self.preview.winfo_rootx()
+        local_y = event.y_root - self.preview.winfo_rooty()
+        x = (local_x - (self.preview.winfo_width() - width) / 2) * self.scene.shape[1] / width
+        y = (local_y - (self.preview.winfo_height() - height) / 2) * self.scene.shape[0] / height
         matches = []
         for index, sign in enumerate(self.signs):
             left, top, right, bottom = sign.box
@@ -721,29 +721,19 @@ class ImageViewer:
             self.root.after_cancel(self.resize_job)
         self.resize_job = self.root.after(120, self.render_preview)
 
-    def render_crop(self, heat, has_signal):
-        if has_signal and not self.heat_legend.winfo_manager():
-            self.heat_legend.pack(side="bottom", before=self.crop_preview)
-        elif not has_signal and self.heat_legend.winfo_manager():
-            self.heat_legend.pack_forget()
-        width = max(1, self.crop_preview.winfo_width() - 4)
-        height = max(1, self.crop_preview.winfo_height() - 4)
-        if self.show_heat.get() and not has_signal:
-            message = ("Obliczanie mapy Grad-CAM…" if heat is None else
-                       f"Brak dodatniego sygnału Grad-CAM dla klasy {self.current_prediction.class_name}.")
-            self.crop_preview.configure(image="", text=message, wraplength=width)
-            return
-        if self.result is None or (not self.signs and self.current_prediction is None):
-            self.crop_preview.configure(image="", text="")
-            return
+    def show_heat_key(self, heat, has_signal):
         if has_signal:
-            h, w = self.result.shape[:2]
-            scale = min(width / w, height / h)
-            crop = heat_colors(heat, (max(1, round(w * scale)), max(1, round(h * scale))))
+            self.heat_note.place_forget()
+            self.heat_legend.place(relx=1, rely=1, x=-8, y=-8, anchor="se")
         else:
-            crop = make_preview(self.result, min(260, width), min(132, height), enlarge=True)
-        self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
-        self.crop_preview.configure(image=self.crop_photo, text="")
+            self.heat_legend.place_forget()
+            if self.show_heat.get() and self.current_prediction is not None:
+                message = ("Obliczanie mapy Grad-CAM…" if heat is None else
+                           f"Brak dodatniego sygnału Grad-CAM dla klasy {self.current_prediction.class_name}.")
+                self.heat_note.configure(text=message, wraplength=max(80, self.preview.winfo_width()-36))
+                self.heat_note.place(relx=0.5, rely=1, y=-8, anchor="s")
+            else:
+                self.heat_note.place_forget()
 
     def render_preview(self):
         if self.resize_job is not None:
@@ -751,7 +741,7 @@ class ImageViewer:
             self.resize_job = None
         heat = self.heatmap if self.show_heat.get() else None
         has_signal = heat is not None and heat.any()
-        self.render_crop(heat, has_signal)
+        self.show_heat_key(heat, has_signal)
         image = self.scene if self.signs else self.result
         if image is None:
             return
@@ -762,14 +752,14 @@ class ImageViewer:
             preview = preview.copy()
             scale_x = preview.shape[1] / image.shape[1]
             scale_y = preview.shape[0] / image.shape[0]
-            if has_signal:
+            if self.selected_sign is not None and (has_signal or self.applied_settings != EditSettings()):
                 # CNN analizował wybrany wycinek, także po ewentualnej edycji filtrami.
                 left, top, right, bottom = self.signs[self.selected_sign].box
                 x1, y1 = round(left * scale_x), round(top * scale_y)
                 x2, y2 = round(right * scale_x), round(bottom * scale_y)
                 if x2 > x1 and y2 > y1:
                     crop = cv2.resize(self.result, (x2-x1, y2-y1))
-                    preview[y1:y2, x1:x2] = overlay_heat(crop, heat)
+                    preview[y1:y2, x1:x2] = overlay_heat(crop, heat) if has_signal else crop
             for index, sign in enumerate(self.signs):
                 left, top, right, bottom = sign.box
                 start = round(left * scale_x), round(top * scale_y)
