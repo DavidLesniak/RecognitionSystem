@@ -47,11 +47,11 @@ EXPLANATIONS = {
         "że model rozważa więcej możliwości lub ocenia je bardziej równomiernie."
     ),
     "Macierz pomyłek": (
-        "Lista pokazuje najczęstsze pomyłki. Czytaj od lewej: jaki znak był na zdjęciu "
-        "i jaki wskazał model. Liczba obok to liczba takich zdjęć.\n\n"
-        "W pełnej macierzy znajdź wiersz z prawdziwym znakiem i kolumnę ze wskazaniem CNN. "
-        "Liczba na ich przecięciu mówi, ile razy wystąpiła ta para. Na przekątnej leżą "
-        "poprawne rozpoznania, a poza nią widać, które znaki model ze sobą myli."
+        "Wiersz oznacza rzeczywisty znak, a kolumna wskazanie CNN. Liczba na ich "
+        "przecięciu mówi, ile zdjęć dało taki wynik. Niebieskie pola na przekątnej to "
+        "trafienia, bursztynowe poza przekątną to pomyłki. Puste pole oznacza zero.\n\n"
+        "Pierwszy widok obejmuje klasy z najczęstszych pomyłek. Wybierz „Wszystkie”, "
+        "aby sprawdzić każdą klasę, lub „Przykłady błędów”, aby porównać zdjęcia."
     ),
 }
 

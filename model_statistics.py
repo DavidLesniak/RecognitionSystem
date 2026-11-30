@@ -12,21 +12,57 @@ from ui_icons import icon
 
 
 RESULTS = Path(__file__).resolve().parent / "docs/filter-evaluation/pelny-test/predykcje.csv.gz"
+EXAMPLE_IMAGES = Path(__file__).resolve().parent / "docs/statistics-samples"
+EXAMPLE_MANIFEST = EXAMPLE_IMAGES / "manifest.csv"
 
 
-def read_matrix():
+def _read_predictions():
     classes = load_class_names(V3_CLASSES)
     indices = {code: index for index, code in enumerate(classes)}
     matrix = [[0] * len(classes) for _ in classes]
+    records = {}
     with gzip.open(RESULTS, "rt", encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
             if row["filter"] == "Bez filtra" and row["condition"] == "real":
                 matrix[indices[row["expected"]]][indices[row["predicted"]]] += 1
+                records[(row["expected"], row["predicted"], row["image"])] = float(row["confidence"])
+    return classes, matrix, records
+
+
+def read_statistics():
+    classes, matrix, records = _read_predictions()
+    examples = {}
+    if not EXAMPLE_MANIFEST.is_file():
+        return classes, matrix, examples
+    with EXAMPLE_MANIFEST.open(encoding="utf-8-sig", newline="") as stream:
+        for item in csv.DictReader(stream):
+            sample_key = (item["actual"], item["predicted"], item["sample_source"])
+            reference_key = (item["predicted"], item["predicted"], item["reference_source"])
+            sample_path = EXAMPLE_IMAGES / item["sample_file"]
+            reference_path = EXAMPLE_IMAGES / item["reference_file"]
+            # Po zmianie zbioru pokazujemy wyłącznie zdjęcia zgodne z aktualnymi predykcjami.
+            if (sample_key not in records or reference_key not in records
+                    or not sample_path.is_file() or not reference_path.is_file()):
+                continue
+            examples[(item["actual"], item["predicted"])] = {
+                "sample": sample_path,
+                "reference": reference_path,
+                "source": item["sample_source"],
+                "confidence": records[sample_key],
+                "reference_source": item["reference_source"],
+                "reference_confidence": records[reference_key],
+            }
+    return classes, matrix, examples
+
+
+def read_matrix():
+    """Zachowuje dotychczasowe API używane przez testy i narzędzia."""
+    classes, matrix, _ = _read_predictions()
     return classes, matrix
 
 
 def build_statistics(parent):
-    codes, matrix = read_matrix()
+    codes, matrix, examples = read_statistics()
     total = sum(map(sum, matrix))
     correct = sum(row[i] for i, row in enumerate(matrix))
     class_metrics = []
@@ -85,5 +121,5 @@ def build_statistics(parent):
 
     header.bind("<Configure>", fit_note, add="+")
 
-    view = build_confusion_view(parent, codes, matrix)
+    view = build_confusion_view(parent, codes, matrix, examples)
     view.pack_configure(padx=14, pady=(0, 12))
