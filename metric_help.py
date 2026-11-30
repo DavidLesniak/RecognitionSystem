@@ -28,9 +28,8 @@ EXPLANATIONS = {
         "dziesięć razy więcej niż zdjęć znaku parkingu, wyniki obu klas nadal mają taką samą wagę."
     ),
     "Pewność modelu": (
-        "Wynik, który CNN przypisał najbardziej prawdopodobnemu znakowi na tym obrazie. "
-        "Na przykład 98% przy STOP oznacza, że model zdecydowanie wskazuje STOP. "
-        "Nawet przy tak wysokiej pewności może się pomylić."
+        "Wynik, który CNN przypisał wybranemu znakowi. Pokazujemy jedno miejsce po przecinku, "
+        "więc np. 99,994% wyświetla się jako 100,0%. Nawet przy takim wyniku model może się pomylić."
     ),
     "Decyzja": (
         "Weryfikator ocenia wynik dla tego znaku na podstawie pewności, marginesu i entropii.\n\n"

@@ -574,7 +574,9 @@ class ImageViewer:
             self.status.set(str(error))
             return
         if not signs:
-            self.decision_panel.show_message("Nie znaleziono znaku na tym zdjęciu.", "Brak rozpoznania")
+            self.decision_panel.show_message(
+                "YOLO nie wykrył znaku, a zdjęcie nie spełniło kryteriów zbliżenia. "
+                "Klasyfikator CNN nie dostał kadru do oceny.", "Brak rozpoznania")
             return
         if signs[0].source == "closeup":
             sign = signs[0]
