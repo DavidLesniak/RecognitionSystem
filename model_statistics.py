@@ -27,17 +27,61 @@ def build_statistics(parent):
     codes, matrix = read_matrix()
     total = sum(map(sum, matrix))
     correct = sum(row[i] for i, row in enumerate(matrix))
-    ttk.Label(parent, text="Klasyfikacja CNN v3 na wycinkach znaków", font=("Segoe UI", 16, "bold")).pack(anchor="w")
-    summary = tk.Frame(parent, bg="#080f1b")
-    summary.pack(anchor="w", pady=8)
-    ttk.Label(summary, text=f"PTSD · bez filtrów    |    {correct} / {total} poprawnych    |    Trafność {correct / total:.2%}").pack(side="left")
-    HelpButton(summary, "Trafność", background="#080f1b").pack(side="left", padx=(6, 0))
-    axes = tk.Frame(parent, bg="#080f1b")
-    axes.pack(anchor="w")
-    ttk.Label(axes, text="Wiersze: rzeczywisty znak     •     Kolumny: klasa wskazana przez CNN").pack(side="left")
-    HelpButton(axes, "Macierz pomyłek", background="#080f1b").pack(side="left", padx=(6, 0))
-    frame = ttk.Frame(parent)
-    frame.pack(fill="both", expand=True, pady=8)
+    class_metrics = []
+    for i, row in enumerate(matrix):
+        predicted = sum(other_row[i] for other_row in matrix)
+        precision = row[i] / predicted if predicted else 0
+        recall = row[i] / sum(row) if sum(row) else 0
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0
+        class_metrics.append((precision, recall, f1))
+    macro = [sum(column) / len(codes) for column in zip(*class_metrics)]
+    metrics = zip(
+        ("Trafność", "Precyzja", "Czułość", "F1"),
+        [correct / total if total else 0, *macro],
+    )
+
+    background = parent.cget("bg")
+    panel_color = "#172331"
+    accent = "#65b5ff"
+    text_color = "#e8f0f7"
+    dim_color = "#a8b7c5"
+
+    title = tk.Frame(parent, bg=background)
+    title.pack(fill="x")
+    tk.Label(title, text="Statystyki modelu", bg=background, fg=text_color,
+             font=("Segoe UI", 16, "bold")).pack(side="left")
+    tk.Label(title, text=f"CNN v3  ·  PTSD  ·  {total} wycinków bez filtrów", bg=background,
+             fg=dim_color, font=("Segoe UI", 10)).pack(side="right")
+    metric_panel = tk.Frame(parent, bg=panel_color, padx=14, pady=12)
+    metric_panel.pack(fill="x", pady=(10, 8))
+    for column, (name, value) in enumerate(metrics):
+        metric_panel.columnconfigure(column, weight=1, uniform="metric")
+        cell = tk.Frame(metric_panel, bg=panel_color)
+        cell.grid(row=0, column=column, sticky="ew")
+        heading = tk.Frame(cell, bg=panel_color)
+        heading.pack()
+        tk.Label(heading, text=name, bg=panel_color, fg=dim_color,
+                 font=("Segoe UI", 10)).pack(side="left")
+        HelpButton(heading, name, background=panel_color).pack(side="left", padx=(3, 0))
+        tk.Label(cell, text=f"{value:.1%}".replace(".", ","), bg=panel_color,
+                 fg=accent, font=("Segoe UI", 19, "bold")).pack(pady=(2, 0))
+    average = tk.Frame(metric_panel, bg=panel_color)
+    average.grid(row=1, column=0, columnspan=4, pady=(8, 0))
+    tk.Label(average, text="Precyzja, czułość i F1: średnia makro", bg=panel_color,
+             fg=dim_color, font=("Segoe UI", 9)).pack(side="left")
+    HelpButton(average, "Średnia makro", background=panel_color).pack(side="left", padx=(3, 0))
+
+    matrix_panel = tk.Frame(parent, bg=panel_color, padx=12, pady=10)
+    matrix_panel.pack(fill="both", expand=True)
+    axes = tk.Frame(matrix_panel, bg=panel_color)
+    axes.pack(fill="x", pady=(0, 7))
+    tk.Label(axes, text="Macierz pomyłek", bg=panel_color, fg=text_color,
+             font=("Segoe UI", 11, "bold")).pack(side="left")
+    HelpButton(axes, "Macierz pomyłek", background=panel_color).pack(side="left", padx=(4, 0))
+    tk.Label(axes, text="Wiersze: znak rzeczywisty  ·  Kolumny: wskazanie CNN",
+             bg=panel_color, fg=dim_color, font=("Segoe UI", 9)).pack(side="right")
+    frame = tk.Frame(matrix_panel, bg=panel_color)
+    frame.pack(fill="both", expand=True)
     frame.columnconfigure(0, weight=1)
     frame.rowconfigure(0, weight=1)
     canvas = tk.Canvas(frame, background="#101c2b", highlightthickness=0)
@@ -61,5 +105,10 @@ def build_statistics(parent):
     canvas.configure(scrollregion=(0, 0, (len(codes) + 1) * cell_w, (len(codes) + 1) * cell_h))
     errors = sorted(((count, codes[i], codes[j]) for i, row in enumerate(matrix)
                      for j, count in enumerate(row) if i != j and count), reverse=True)
-    ttk.Label(parent, text="Najczęstsze pomyłki   " + "     ·     ".join(
-        f"{actual} → {predicted} ({count})" for count, actual, predicted in errors[:4])).pack(anchor="w")
+    counts = tk.Frame(parent, bg=background)
+    counts.pack(fill="x", pady=(7, 0))
+    tk.Label(counts, text=f"Poprawne: {correct} / {total}", bg=background, fg=text_color,
+             font=("Segoe UI", 9, "bold")).pack(side="left")
+    tk.Label(counts, text="Najczęstsze pomyłki: " + "  ·  ".join(
+        f"{actual} → {predicted} ({count})" for count, actual, predicted in errors[:4]),
+        bg=background, fg=dim_color, font=("Segoe UI", 9)).pack(side="right")

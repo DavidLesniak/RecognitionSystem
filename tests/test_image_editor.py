@@ -92,6 +92,7 @@ class EditorTests(unittest.TestCase):
             viewer.signs = [DetectedSign((50, 25, 100, 75), 0.9, prediction, assessment)]
             viewer.refresh_strip()
             viewer.select_sign(0)
+            root.update_idletasks()
             viewer.render_preview()
             root.update()
 
@@ -193,7 +194,7 @@ class EditorTests(unittest.TestCase):
                         else:
                             self.assertIsNone(viewer.current_prediction)
                             self.assertFalse(viewer.signs)
-                            self.assertEqual(viewer.decision_panel.banner_text[1], "Brak rozpoznania")
+                            self.assertEqual(viewer.decision_panel.title["text"], "Brak rozpoznania")
                             self.assertTrue(viewer.heat_button.instate(["disabled"]))
                     self.assertEqual(len(viewer.dashboard.tables[0].tree.get_children()), 2)
         finally:
