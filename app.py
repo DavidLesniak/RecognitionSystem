@@ -1,7 +1,6 @@
 """Wybór, edycja i klasyfikacja zdjęć."""
 
 from concurrent.futures import ThreadPoolExecutor
-import csv
 from dataclasses import asdict
 import hashlib
 from pathlib import Path
@@ -17,7 +16,7 @@ from dashboard import Dashboard, label, BG, CARD, LINE, DIM
 from metric_help import HelpButton
 from heatmap_view import heat_colors, overlay_heat
 from scene_analysis import SceneAnalyzer
-from classifier_adapter import ClassifierAdapter, V3_MODEL
+from classifier_adapter import ClassifierAdapter, V3_MODEL, load_sign_labels
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
 from modul_weryfikacji.v3.ocena_predykcji_v3 import evaluate_prediction
 
@@ -58,15 +57,6 @@ def make_preview(image, max_width=850, max_height=480, *, enlarge=False):
         return cv2.resize(image, (max(1, round(width * scale)), max(1, round(height * scale))),
                           interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
     return image
-
-
-def load_sign_labels(path):
-    with path.open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file, delimiter=";")
-        if not {"Znak", "Etykieta"}.issubset(reader.fieldnames or ()):
-            raise ValueError("Plik etykiet musi zawierać kolumny Znak i Etykieta.")
-        return {row["Znak"].strip(): row["Etykieta"].strip()
-                for row in reader if row["Znak"] and row["Etykieta"]}
 
 
 def configure_styles(root):
@@ -310,33 +300,33 @@ class ImageViewer:
             row=7, column=0, columnspan=3, sticky="w", pady=(6, 0))
         actions = self.dashboard.analysis_panel
         actions.columnconfigure(0, weight=1)
-        self.classify_button = ttk.Button(actions, text="Rozpoznaj znaki", style="Primary.TButton",
-                                          image=icon(root, "detect", 21, "#102f48"), compound="left",
-                                          command=self.start_classification)
-        self.classify_button.grid(row=0, column=0, sticky="ew", pady=(0, 13))
         self.decision_panel = DecisionPanel(actions)
-        self.decision_panel.grid(row=1, column=0, sticky="ew")
+        self.decision_panel.grid(row=0, column=0, sticky="ew")
         self.decision_panel.bind("<Configure>", self.dashboard.fit_panels, add="+")
-        tk.Frame(actions, bg=LINE, height=1).grid(row=2, column=0, sticky="ew", pady=(10, 9))
+        tk.Frame(actions, bg=LINE, height=1).grid(row=1, column=0, sticky="ew", pady=(10, 9))
 
         self.filter_toggle = ttk.Button(actions, text="Filtry obrazu", style="Tool.TButton", command=self.toggle_filters,
                                         image=icon(root, "filters", 18), compound="left")
-        self.filter_toggle.grid(row=3, column=0, sticky="ew")
+        self.filter_toggle.grid(row=2, column=0, sticky="ew")
         self.heat_button = ttk.Checkbutton(actions, text="Mapa Grad-CAM", style="Heat.TCheckbutton",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
-        self.heat_button.grid(row=4, column=0, sticky="ew", pady=(2, 0))
+        self.heat_button.grid(row=3, column=0, sticky="ew", pady=(2, 0))
 
         footer = tk.Frame(actions, bg=CARD)
-        footer.grid(row=6, column=0, sticky="ew", pady=(10, 0))
-        actions.rowconfigure(5, weight=1)
+        footer.grid(row=5, column=0, sticky="ew", pady=(10, 0))
+        actions.rowconfigure(4, weight=1)
         for column in (0, 1):
             footer.columnconfigure(column, weight=1, uniform="output")
+        self.classify_button = ttk.Button(footer, text="Rozpoznaj znaki", style="Primary.TButton",
+                                          image=icon(root, "detect", 21, "#102f48"), compound="left",
+                                          command=self.start_classification)
+        self.classify_button.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         self.save_button = ttk.Button(footer, text="Zapisz wynik", style="Quiet.TButton", command=self.save,
                                       image=icon(root, "save", 16), compound="left")
-        self.save_button.grid(row=0, column=0, sticky="ew", padx=(0, 3))
+        self.save_button.grid(row=1, column=0, sticky="ew", padx=(0, 3))
         self.reset_button = ttk.Button(footer, text="Przywróć oryginał", style="Quiet.TButton", command=self.reset,
                                        image=icon(root, "reset", 16), compound="left")
-        self.reset_button.grid(row=0, column=1, sticky="ew", padx=(3, 0))
+        self.reset_button.grid(row=1, column=1, sticky="ew", padx=(3, 0))
         self.set_busy(False)
 
     def toggle_filters(self):

@@ -2,11 +2,13 @@
 import csv
 import gzip
 import tkinter as tk
-from tkinter import ttk
+from pathlib import Path
 
 from classifier_adapter import V3_CLASSES, load_class_names
+from confusion_view import build_confusion_view
 from metric_help import HelpButton
-from pathlib import Path
+from ui_background import GradientCanvas
+from ui_icons import icon
 
 
 RESULTS = Path(__file__).resolve().parent / "docs/filter-evaluation/pelny-test/predykcje.csv.gz"
@@ -35,80 +37,53 @@ def build_statistics(parent):
         f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0
         class_metrics.append((precision, recall, f1))
     macro = [sum(column) / len(codes) for column in zip(*class_metrics)]
-    metrics = zip(
-        ("Trafność", "Precyzja", "Czułość", "F1"),
-        [correct / total if total else 0, *macro],
+    metrics = (
+        ("Trafność", correct / total if total else 0, "accuracy", "#78c2ff"),
+        ("Precyzja", macro[0], "precision", "#64ddce"),
+        ("Czułość", macro[1], "recall", "#9aaeff"),
+        ("F1", macro[2], "f1", "#f0bf79"),
     )
 
-    background = parent.cget("bg")
-    panel_color = "#172331"
-    accent = "#65b5ff"
-    text_color = "#e8f0f7"
-    dim_color = "#a8b7c5"
+    header = GradientCanvas(parent, colors=("#325b7b", "#244957", "#253d56", "#20334c",
+                                            "#233e55", "#1a3441", "#1e3046", "#1b2c40"))
+    header.pack(fill="x", padx=14, pady=(12, 8))
+    title = header.create_text(16, 10, text="Skuteczność rozpoznawania",
+                               anchor="nw", fill="#f3f8ff", font=("Segoe UI", 18, "bold"))
+    subtitle_y = header.bbox(title)[3] + 2
+    subtitle = header.create_text(17, subtitle_y, text=f"CNN v3   ·   Zbiór testowy PTSD   ·   "
+                                  f"{len(codes)} klasy   ·   Zdjęcia bez filtrów", anchor="nw",
+                                  fill="#c6d9e7", font=("Segoe UI", 10))
+    cards_top = header.bbox(subtitle)[3] + 10
+    for column, (name, value, glyph, color) in enumerate(metrics):
+        header.columnconfigure(column, weight=1, uniform="metric")
+        cell = tk.Frame(header, bg="#192b3d", padx=10, pady=6,
+                        highlightthickness=1, highlightbackground="#395069")
+        cell.grid(row=0, column=column, sticky="nsew", pady=(cards_top, 8),
+                  padx=(14 if column == 0 else 4, 14 if column == len(metrics) - 1 else 4))
+        cell.columnconfigure(1, weight=1)
+        tk.Label(cell, image=icon(parent, glyph, 28, color), bg=cell["bg"]).grid(
+            row=0, column=0, rowspan=2, padx=(0, 8))
+        tk.Label(cell, text=name, font=("Segoe UI", 10), bg=cell["bg"],
+                 fg="#c1d0df").grid(row=0, column=1, sticky="w")
+        tk.Label(cell, text=f"{value:.1%}".replace(".", ","), font=("Segoe UI", 18, "bold"),
+                 bg=cell["bg"], fg="#f0f6ff").grid(row=1, column=1, sticky="w")
+        HelpButton(cell, name, background=cell["bg"]).grid(row=0, column=2, sticky="ne")
 
-    title = tk.Frame(parent, bg=background)
-    title.pack(fill="x")
-    tk.Label(title, text="Statystyki modelu", bg=background, fg=text_color,
-             font=("Segoe UI", 16, "bold")).pack(side="left")
-    tk.Label(title, text=f"CNN v3  ·  PTSD  ·  {total} wycinków bez filtrów", bg=background,
-             fg=dim_color, font=("Segoe UI", 10)).pack(side="right")
-    metric_panel = tk.Frame(parent, bg=panel_color, padx=14, pady=12)
-    metric_panel.pack(fill="x", pady=(10, 8))
-    for column, (name, value) in enumerate(metrics):
-        metric_panel.columnconfigure(column, weight=1, uniform="metric")
-        cell = tk.Frame(metric_panel, bg=panel_color)
-        cell.grid(row=0, column=column, sticky="ew")
-        heading = tk.Frame(cell, bg=panel_color)
-        heading.pack()
-        tk.Label(heading, text=name, bg=panel_color, fg=dim_color,
-                 font=("Segoe UI", 10)).pack(side="left")
-        HelpButton(heading, name, background=panel_color).pack(side="left", padx=(3, 0))
-        tk.Label(cell, text=f"{value:.1%}".replace(".", ","), bg=panel_color,
-                 fg=accent, font=("Segoe UI", 19, "bold")).pack(pady=(2, 0))
-    average = tk.Frame(metric_panel, bg=panel_color)
-    average.grid(row=1, column=0, columnspan=4, pady=(8, 0))
-    tk.Label(average, text="Precyzja, czułość i F1: średnia makro", bg=panel_color,
-             fg=dim_color, font=("Segoe UI", 9)).pack(side="left")
-    HelpButton(average, "Średnia makro", background=panel_color).pack(side="left", padx=(3, 0))
+    note = header.create_text(0, subtitle_y, text="Precyzja, czułość i F1 to średnie makro.",
+                              anchor="ne", fill="#c6d9e7", font=("Segoe UI", 9))
+    note_bounds = header.bbox(note)
+    note_width = note_bounds[2] - note_bounds[0]
+    macro_help = HelpButton(header, "Średnia makro", background="#20334c")
+    macro_help.place(relx=1, x=-14, y=subtitle_y, anchor="ne")
 
-    matrix_panel = tk.Frame(parent, bg=panel_color, padx=12, pady=10)
-    matrix_panel.pack(fill="both", expand=True)
-    axes = tk.Frame(matrix_panel, bg=panel_color)
-    axes.pack(fill="x", pady=(0, 7))
-    tk.Label(axes, text="Macierz pomyłek", bg=panel_color, fg=text_color,
-             font=("Segoe UI", 11, "bold")).pack(side="left")
-    HelpButton(axes, "Macierz pomyłek", background=panel_color).pack(side="left", padx=(4, 0))
-    tk.Label(axes, text="Wiersze: znak rzeczywisty  ·  Kolumny: wskazanie CNN",
-             bg=panel_color, fg=dim_color, font=("Segoe UI", 9)).pack(side="right")
-    frame = tk.Frame(matrix_panel, bg=panel_color)
-    frame.pack(fill="both", expand=True)
-    frame.columnconfigure(0, weight=1)
-    frame.rowconfigure(0, weight=1)
-    canvas = tk.Canvas(frame, background="#101c2b", highlightthickness=0)
-    canvas.grid(row=0, column=0, sticky="nsew")
-    for orient, axis, row, col in [("horizontal", "x", 1, 0), ("vertical", "y", 0, 1)]:
-        bar = ttk.Scrollbar(frame, orient=orient, style=f"History.{orient.title()}.TScrollbar",
-                            command=getattr(canvas, axis + "view"))
-        bar.grid(row=row, column=col, sticky="ew" if row else "ns")
-        canvas.configure(**{axis + "scrollcommand": bar.set})
-    cell_w, cell_h = 48, 27
-    for i, code in enumerate(codes, 1):
-        canvas.create_text(i * cell_w + cell_w / 2, cell_h / 2, text=code, fill="#c9dae9")
-        canvas.create_text(cell_w / 2, i * cell_h + cell_h / 2, text=code, fill="#c9dae9")
-    for row, values in enumerate(matrix, 1):
-        for col, count in enumerate(values, 1):
-            if count:
-                x, y = col * cell_w, row * cell_h
-                canvas.create_rectangle(x, y, x + cell_w - 1, y + cell_h - 1, outline="",
-                                        fill="#235b60" if row == col else "#814c32")
-                canvas.create_text(x + cell_w / 2, y + cell_h / 2, text=str(count), fill="white")
-    canvas.configure(scrollregion=(0, 0, (len(codes) + 1) * cell_w, (len(codes) + 1) * cell_h))
-    errors = sorted(((count, codes[i], codes[j]) for i, row in enumerate(matrix)
-                     for j, count in enumerate(row) if i != j and count), reverse=True)
-    counts = tk.Frame(parent, bg=background)
-    counts.pack(fill="x", pady=(7, 0))
-    tk.Label(counts, text=f"Poprawne: {correct} / {total}", bg=background, fg=text_color,
-             font=("Segoe UI", 9, "bold")).pack(side="left")
-    tk.Label(counts, text="Najczęstsze pomyłki: " + "  ·  ".join(
-        f"{actual} → {predicted} ({count})" for count, actual, predicted in errors[:4]),
-        bg=background, fg=dim_color, font=("Segoe UI", 9)).pack(side="right")
+    def fit_note(event):
+        x = event.width - macro_help.winfo_reqwidth() - 19
+        header.coords(note, x, subtitle_y)
+        # Na wąskim ekranie wyjaśnienie nadal otwiera się pod znakiem zapytania.
+        overlaps = x - note_width < header.bbox(subtitle)[2] + 8
+        header.itemconfigure(note, state="hidden" if overlaps else "normal")
+
+    header.bind("<Configure>", fit_note, add="+")
+
+    view = build_confusion_view(parent, codes, matrix)
+    view.pack_configure(padx=14, pady=(0, 12))

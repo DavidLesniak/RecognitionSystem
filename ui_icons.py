@@ -41,6 +41,24 @@ def icon(root, name, size=22, color="#52beff"):
     elif name == "prediction":
         box((3,6,29,26))
         line(6,17,11,17,14,12,17,21,20,15,26,15)
+    elif name == "accuracy":
+        circle((4, 4, 28, 28))
+        circle((9, 9, 23, 23))
+        circle((14, 14, 18, 18))
+    elif name == "precision":
+        circle((5, 5, 27, 27))
+        line(10, 16, 14, 20, 23, 11)
+    elif name == "recall":
+        circle((4, 4, 28, 28))
+        line(16, 16, 24, 8)
+        circle((10, 16, 13, 19))
+        circle((17, 20, 20, 23))
+    elif name == "f1":
+        line(16, 5, 16, 26)
+        line(6, 9, 26, 9)
+        line(10, 27, 22, 27)
+        for x in (8, 24):
+            line(x, 10, x - 4, 19, x + 4, 19, x, 10)
     elif name == "filters":
         for y, x in ((9,20),(16,11),(23,18)):
             line(5,y,x-3,y)

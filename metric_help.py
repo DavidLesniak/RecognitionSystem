@@ -47,7 +47,9 @@ EXPLANATIONS = {
         "że model rozważa więcej możliwości lub ocenia je bardziej równomiernie."
     ),
     "Macierz pomyłek": (
-        "Wybierz wiersz z prawdziwym znakiem i kolumnę ze znakiem wskazanym przez CNN. "
+        "Lista pokazuje najczęstsze pomyłki. Czytaj od lewej: jaki znak był na zdjęciu "
+        "i jaki wskazał model. Liczba obok to liczba takich zdjęć.\n\n"
+        "W pełnej macierzy znajdź wiersz z prawdziwym znakiem i kolumnę ze wskazaniem CNN. "
         "Liczba na ich przecięciu mówi, ile razy wystąpiła ta para. Na przekątnej leżą "
         "poprawne rozpoznania, a poza nią widać, które znaki model ze sobą myli."
     ),

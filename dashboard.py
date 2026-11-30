@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 from datetime import datetime
 from history_view import HistoryTable
+from ui_background import GradientCanvas, HEADER
 from ui_icons import icon
 from model_statistics import build_statistics
 
@@ -165,6 +166,16 @@ class Surface(tk.Canvas):
         width, height, top, bottom, edge = key
         image = surface(width, height, 18, top, bottom, edge,
                         header_height=getattr(self, "header_height", None))
+        if isinstance(self.master, GradientCanvas):
+            # Tk rysuje tło Canvas także tam, gdzie obraz zaokrąglonej karty jest przezroczysty.
+            side = min(20, width, height)
+            for x in (0, width - side):
+                for y in (0, height - side):
+                    color = self.master.backdrop_color(self.winfo_x() + x + side // 2,
+                                                       self.winfo_y() + y + side // 2)
+                    corner = Image.new("RGBA", (side, side), color)
+                    corner.alpha_composite(image.crop((x, y, x + side, y + side)))
+                    image.paste(corner, (x, y))
         self.photo = ImageTk.PhotoImage(image, master=self)
         self.itemconfigure(self.background_id, image=self.photo)
         self._render_key = key
@@ -188,7 +199,7 @@ class Dashboard:
     def __init__(self, root):
         install_buttons(root)
         install_heat_switch(root, ttk.Style(root))
-        header = tk.Canvas(root, bg="#182331", highlightthickness=0, bd=0)
+        header = GradientCanvas(root, HEADER)
         header.pack(fill="x")
         brand = header.create_text(65, 10, text="RecognitionSystem", anchor="nw", fill=TEXT,
                                    font=("Segoe UI", 15, "bold"))
@@ -196,20 +207,12 @@ class Dashboard:
                                     fill="#b5c8da", font=("Segoe UI", 9))
         height = header.bbox(models)[3] + 11
         header.configure(height=height)
-        wash = Image.new("RGB", (4, 2))
-        wash.putdata([rgb(c) for c in ("#283b50", "#243549", "#1a2736", "#182331",
-                                       "#1c2a38", "#1d2b3b", "#182432", "#182331")])
-        header.backdrop = ImageTk.PhotoImage(wash.resize((600, height), Image.Resampling.BILINEAR), master=root)
-        background = header.create_image(0, 0, image=header.backdrop, anchor="nw")
-        header.tag_lower(background)
         header.create_image(37, height//2, image=icon(root, "road", 35, BLUE))
         tabs = tk.Frame(header, bg=header["bg"])
         tabs.place(relx=1, rely=0.5, x=-16, anchor="e")
         self.pages, self.buttons = {}, {}
-        body = tk.Frame(root, bg=BG, padx=14, pady=12)
-        body.pack(fill="both", expand=True)
         for name, title in (("Główna", "Rozpoznawanie"), ("Statystyki", "Statystyki"), ("Historia", "Historia")):
-            page = tk.Frame(body, bg=BG)
+            page = GradientCanvas(root, width=1, height=1)
             self.pages[name] = page
             btn = ttk.Button(tabs, text=title, width=0, command=lambda n=name: self.show(n))
             btn.pack(side="left", padx=(3, 0))
@@ -223,20 +226,20 @@ class Dashboard:
 
         self.image_panel = panel(self.top, inset=14)
         self.image_panel.master.pack_propagate(False)
-        self.image_panel.master.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        self.image_panel.master.grid(row=0, column=0, sticky="nsew", padx=(14, 8), pady=(12, 0))
         self.analysis_panel = panel(self.top)
-        self.analysis_panel.master.grid(row=0, column=1, sticky="nsew")
+        self.analysis_panel.master.grid(row=0, column=1, sticky="nsew", padx=(2, 14), pady=(12, 0))
         history = self.history_panel = panel(self.top, inset=12)
         history.master.pack_propagate(False)
-        history.master.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(10, 0))
+        history.master.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=14, pady=(10, 12))
         label(history, "Historia rozpoznań", 12, bold=True).pack(anchor="w", pady=(0, 6))
         self.tables = []
         for index, host in enumerate((history, self.pages["Historia"])):
             table = HistoryTable(host, compact=index == 0)
-            table.pack(fill="both", expand=True)
+            table.pack(fill="both", expand=True, padx=14 if index else 0, pady=12 if index else 0)
             self.tables.append(table)
 
-        self.top.bind("<Configure>", self.fit_panels)
+        self.top.bind("<Configure>", self.fit_panels, add="+")
         self.show("Główna")
 
     def fit_panels(self, event=None):
@@ -247,7 +250,7 @@ class Dashboard:
         if self.analysis_panel.master.grid_info()["rowspan"] != rows:
             self.analysis_panel.master.grid_configure(rowspan=rows)
             self.history_panel.master.grid_configure(columnspan=1 if compact else 2,
-                                                     padx=(0, 10) if compact else 0)
+                                                     padx=(14, 8) if compact else 14)
 
     def show(self, name):
         for key, page in self.pages.items():

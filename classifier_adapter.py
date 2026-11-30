@@ -1,6 +1,7 @@
 """Wspólne wejście i wyjście klasyfikatora dla obrazów z edytora."""
 
 import argparse
+import csv
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -67,6 +68,15 @@ def prepare_v3_image(image_bgr, image_size):
 
     # Warstwa Rescaling w modelu wykonuje dzielenie przez 255.
     return resize(to_rgb(image_bgr), image_size, method='bilinear')[None, ...]
+
+
+def load_sign_labels(path):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file, delimiter=";")
+        if not {"Znak", "Etykieta"}.issubset(reader.fieldnames or ()):
+            raise ValueError("Plik etykiet musi zawierać kolumny Znak i Etykieta.")
+        return {row["Znak"].strip(): row["Etykieta"].strip()
+                for row in reader if row["Znak"] and row["Etykieta"]}
 
 
 def load_class_names(path):
