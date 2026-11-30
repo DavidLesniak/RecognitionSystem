@@ -166,6 +166,7 @@ class ImageViewer:
         self.heat_job = None
         self.current_prediction = None
         self.scene = None
+        self.original_image = None
         self.scene_settings = None
         self.signs = []
         self.selected_sign = None
@@ -201,6 +202,9 @@ class ImageViewer:
         self.open_button = ttk.Button(photo_header, text="Wczytaj zdjęcie", image=icon(root, "folder", 17),
                                       compound="left", command=self.choose_image)
         self.open_button.pack(side="right")
+        self.show_boxes = tk.BooleanVar(value=True)
+        self.box_toggle = ttk.Checkbutton(photo_header, text="Ramki znaków", variable=self.show_boxes,
+                                         command=self.render_preview)
         self.info = tk.StringVar()
         self.status = tk.StringVar()
         caption = tk.Frame(image_card, bg=CARD)
@@ -352,6 +356,8 @@ class ImageViewer:
             if current == self.last_observed_settings:
                 return
             self.last_observed_settings = current
+            if self.signs and self.selected_sign is None:
+                self.discard_scene()
             self.clear_classification()
             self.status.set("Aktualizowanie podglądu…")
             self.save_button.configure(state="disabled")
@@ -451,6 +457,7 @@ class ImageViewer:
         image = self.result
         self.clear_classification()
         if self.selected_sign is None:
+            self.discard_scene()
             self.decision_panel.show_message("Trwa analiza zdjęcia…")
             self.status.set("")
             self.scene_future = self.classification_executor.submit(
@@ -501,11 +508,9 @@ class ImageViewer:
         self.source_sha256 = hashlib.sha256(data).hexdigest()
         height, width = image.shape[:2]
         self.info.set(f"{self.source_path.name}   ·   {width} × {height} px")
-        self.scene = self.scene_settings = None
-        self.signs = []
-        self.selected_sign = None
-        self.refresh_strip()
-        self.image = image
+        self.discard_scene()
+        self.show_boxes.set(True)
+        self.original_image = self.image = image
         self.reset()
         self.status.set("")
 
@@ -541,7 +546,13 @@ class ImageViewer:
         for sign in signs:
             x1, y1, x2, y2 = sign.box
             self.record_prediction(image[y1:y2, x1:x2], sign.prediction, sign.assessment)
-        self.select_sign(0)
+        self.select_sign(None if len(signs) > 1 else 0)
+
+    def discard_scene(self):
+        self.scene = self.scene_settings = None
+        self.signs = []
+        self.selected_sign = None
+        self.refresh_strip()
 
     def record_prediction(self, image, prediction, assessment):
         thumb = make_preview(image, 48, 36)
@@ -555,20 +566,25 @@ class ImageViewer:
         self.thumbnail_widgets.clear()
         self.thumb_photos.clear()
         self.carousel.grid_remove()
+        self.box_toggle.pack_forget()
         if not self.signs:
             return
         self.carousel.grid()
         x = 0
-        for index, sign in enumerate(self.signs):
-            left, top, right, bottom = sign.box
-            crop = make_preview(self.scene[top:bottom, left:right], 65, 40, enlarge=True)
-            photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
+        for slot, sign in enumerate([None, *self.signs]):
+            if sign is None:
+                image, title, index = self.scene, "Całość", None
+            else:
+                left, top, right, bottom = sign.box
+                image, title, index = self.scene[top:bottom, left:right], sign.prediction.class_name, slot - 1
+            thumb = make_preview(image, 65, 40, enlarge=True)
+            photo = tk.PhotoImage(data=cv2.imencode(".png", thumb)[1].tobytes())
             self.thumb_photos.append(photo)
-            button = ttk.Button(self.strip, image=photo, text=sign.prediction.class_name,
+            button = ttk.Button(self.strip, image=photo, text=title,
                                 style="Thumb.TButton", compound="top", command=lambda i=index: self.select_sign(i))
             self.thumbnail_widgets.append(button)
             button.bind("<MouseWheel>", self.scroll_wheel)
-            button.bind("<FocusIn>", lambda event, i=index: self.reveal_thumbnail(i))
+            button.bind("<FocusIn>", lambda event, i=slot: self.reveal_thumbnail(i))
             self.strip.create_window(x, 2, anchor="nw", width=68, height=62, window=button)
             x += 72
         self.strip.configure(scrollregion=(0, 0, x, 68))
@@ -585,10 +601,10 @@ class ImageViewer:
         start = index * 72
         if start < left or start + 68 > right:
             origin = start if start < left else start + 72 - self.strip.winfo_width()
-            self.strip.xview_moveto(max(0, origin) / (72 * len(self.signs)))
+            self.strip.xview_moveto(max(0, origin) / (72 * len(self.thumbnail_widgets)))
 
     def select_at_pointer(self, event):
-        if not self.signs or not self.preview_size:
+        if not self.signs or self.selected_sign is not None or not self.show_boxes.get() or not self.preview_size:
             return
         width, height = self.preview_size
         local_x = event.x_root - self.preview.winfo_rootx()
@@ -604,38 +620,52 @@ class ImageViewer:
             self.select_sign(min(matches)[1])
 
     def select_sign(self, index):
-        if self.future or self.scene_future:
+        if self.future or self.scene_future or self.classification_future:
             return
+        self.selected_sign = index
+        slot = 0 if index is None else index + 1
+        for i, button in enumerate(self.thumbnail_widgets):
+            button.configure(style="Selected.Thumb.TButton" if i == slot else "Thumb.TButton")
+        self.reveal_thumbnail(slot)
+        if index is None:
+            self.box_toggle.pack(side="right", padx=(0, 8))
+            original = self.original_image if self.original_image is not None else self.scene
+            self.set_editor_image(original, self.scene, self.scene_settings or EditSettings())
+            self.decision_panel.show_message("Wybierz miniaturę znaku, aby zobaczyć jego wynik.",
+                                            f"Wykryte znaki: {len(self.signs)}")
+            self.status.set("")
+            return
+        self.box_toggle.pack_forget()
         sign = self.signs[index]
         left, top, right, bottom = sign.box
-        self.selected_sign = index
-        for i, button in enumerate(self.thumbnail_widgets):
-            button.configure(style="Selected.Thumb.TButton" if i == index else "Thumb.TButton")
-        self.reveal_thumbnail(index)
-        self.image = self.scene[top:bottom, left:right].copy()
-        self.reset()
+        crop = self.scene[top:bottom, left:right].copy()
+        self.set_editor_image(crop, crop, EditSettings())
         self.display_prediction(sign.prediction, sign.assessment)
-        self.status.set(f"Znak {index + 1} z {len(self.signs)} · pewność detekcji YOLO {sign.confidence:.1%}")
+        self.status.set(f"Wycinek {index + 1} z {len(self.signs)} · {right-left} × {bottom-top} px"
+                        f" · pewność detekcji YOLO {sign.confidence:.1%}".replace(".", ","))
 
     def reset(self):
         if self.image is None or self.future is not None:
             return
+        if self.signs and self.selected_sign is None:
+            self.discard_scene()
+        self.set_editor_image(self.image, self.image, EditSettings())
+        self.status.set("Przywrócono oryginał i ustawienia początkowe.")
+
+    def set_editor_image(self, image, result, settings):
         self.clear_classification()
-        defaults = asdict(EditSettings())
         if self.edit_job is not None:
             self.root.after_cancel(self.edit_job)
             self.edit_job = None
         self.resetting = True
         for key, var in self.variables.items():
-            var.set(defaults[key])
-        self.denoise.set("Wyłączone")
-        self.clahe.set(False)
+            var.set(getattr(settings, key))
+        self.denoise.set({0: "Wyłączone", 3: "Słabe", 7: "Średnie", 10: "Mocne"}[settings.denoise])
+        self.clahe.set(settings.clahe)
         self.resetting = False
-        self.result = self.image.copy()
-        self.applied_settings = EditSettings()
-        self.last_observed_settings = self.applied_settings
+        self.image, self.result = image, result
+        self.applied_settings = self.last_observed_settings = settings
         self.render_preview()
-        self.status.set("Przywrócono oryginał i ustawienia początkowe.")
         self.set_busy(False)
 
     def apply(self):
@@ -701,29 +731,21 @@ class ImageViewer:
         heat = self.heatmap if self.show_heat.get() else None
         has_signal = heat is not None and heat.any()
         self.show_heat_key(heat, has_signal)
-        image = self.scene if self.signs else self.result
+        image = self.result
         if image is None:
             return
         preview = make_preview(image, max(1, self.preview.winfo_width() - 4),
                                max(1, self.preview.winfo_height() - 4), enlarge=True)
         self.preview_size = preview.shape[1], preview.shape[0]
-        if self.signs:
+        if self.signs and self.selected_sign is None and self.show_boxes.get():
             preview = preview.copy()
             scale_x = preview.shape[1] / image.shape[1]
             scale_y = preview.shape[0] / image.shape[0]
-            if self.selected_sign is not None and (has_signal or self.applied_settings != EditSettings()):
-                # CNN analizował wybrany wycinek, także po ewentualnej edycji filtrami.
-                left, top, right, bottom = self.signs[self.selected_sign].box
-                x1, y1 = round(left * scale_x), round(top * scale_y)
-                x2, y2 = round(right * scale_x), round(bottom * scale_y)
-                if x2 > x1 and y2 > y1:
-                    crop = cv2.resize(self.result, (x2-x1, y2-y1))
-                    preview[y1:y2, x1:x2] = overlay_heat(crop, heat) if has_signal else crop
             for index, sign in enumerate(self.signs):
                 left, top, right, bottom = sign.box
                 start = round(left * scale_x), round(top * scale_y)
                 end = round(right * scale_x), round(bottom * scale_y)
-                color = (90, 230, 120) if index == self.selected_sign else (255, 190, 40)
+                color = (255, 190, 40)
                 cv2.rectangle(preview, start, end, color, 2)
                 cv2.putText(preview, str(index + 1), (start[0], max(16, start[1])),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
