@@ -226,35 +226,24 @@ class Dashboard:
         self.top.columnconfigure(0, weight=3, uniform="workspace")
         self.top.columnconfigure(1, weight=2, uniform="workspace")
         self.top.rowconfigure(0, weight=1)
-        self.top.rowconfigure(1, minsize=150)
+        self.top.rowconfigure(1, weight=2, minsize=160)
 
         self.image_panel = panel(self.top, inset=14)
         self.image_panel.master.pack_propagate(False)
-        self.image_panel.master.grid(row=0, column=0, sticky="nsew", padx=(14, 8), pady=(12, 0))
+        self.image_panel.master.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=(14, 8), pady=12)
         self.analysis_panel = panel(self.top)
         self.analysis_panel.master.grid(row=0, column=1, sticky="nsew", padx=(2, 14), pady=(12, 0))
         history = self.history_panel = panel(self.top, inset=12)
         history.master.pack_propagate(False)
-        history.master.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=14, pady=(10, 12))
-        label(history, "Historia rozpoznań", 12, bold=True).pack(anchor="w", pady=(0, 6))
+        history.master.grid(row=1, column=1, sticky="nsew", padx=(2, 14), pady=(10, 12))
+        label(history, "Historia tej sesji", 12, bold=True).pack(anchor="w", pady=(0, 6))
         self.tables = []
         for index, host in enumerate((history, self.pages["Historia"])):
             table = HistoryTable(host, compact=index == 0)
             table.pack(fill="both", expand=True, padx=14 if index else 0, pady=12 if index else 0)
             self.tables.append(table)
 
-        self.top.bind("<Configure>", self.fit_panels, add="+")
         self.show("Główna")
-
-    def fit_panels(self, event=None):
-        # Na małym ekranie zostaw miejsce na długą etykietę i drugie wskazanie CNN.
-        height = self.top.winfo_height()
-        compact = height < 635 or self.analysis_panel.master.winfo_reqheight() + 150 > height
-        rows = 2 if compact else 1
-        if self.analysis_panel.master.grid_info()["rowspan"] != rows:
-            self.analysis_panel.master.grid_configure(rowspan=rows)
-            self.history_panel.master.grid_configure(columnspan=1 if compact else 2,
-                                                     padx=(14, 8) if compact else 14)
 
     def show(self, name):
         for key, page in self.pages.items():

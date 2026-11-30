@@ -185,8 +185,11 @@ class ImageViewer:
         self.resetting = False
         self.last_observed_settings = None
         root.title("RecognitionSystem — rozpoznawanie znaków drogowych")
-        root.geometry(f"{min(1500, root.winfo_screenwidth()-32)}x{min(840, root.winfo_screenheight()-88)}")
-        root.minsize(900, 700)
+        screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
+        width = min(screen_w - 24, 1360, max(900, round(screen_w * 0.71)))
+        height = min(screen_h - 76, 900, max(680, round(screen_h * 0.83)))
+        root.geometry(f"{width}x{height}+{(screen_w - width) // 2}+{max(0, (screen_h - height - 52) // 2)}")
+        root.minsize(min(900, width), min(640, height))
         root.protocol("WM_DELETE_WINDOW", self.close)
         configure_styles(root)
 
@@ -302,7 +305,6 @@ class ImageViewer:
         actions.columnconfigure(0, weight=1)
         self.decision_panel = DecisionPanel(actions)
         self.decision_panel.grid(row=0, column=0, sticky="ew")
-        self.decision_panel.bind("<Configure>", self.dashboard.fit_panels, add="+")
         tk.Frame(actions, bg=LINE, height=1).grid(row=1, column=0, sticky="ew", pady=(10, 9))
 
         self.filter_toggle = ttk.Button(actions, text="Filtry obrazu", style="Tool.TButton", command=self.toggle_filters,
@@ -312,9 +314,8 @@ class ImageViewer:
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.grid(row=3, column=0, sticky="ew", pady=(2, 0))
 
-        footer = tk.Frame(actions, bg=CARD)
-        footer.grid(row=5, column=0, sticky="ew", pady=(10, 0))
-        actions.rowconfigure(4, weight=1)
+        footer = tk.Frame(image_card, bg=CARD)
+        footer.pack(side="bottom", before=caption, fill="x", pady=(8, 0))
         for column in (0, 1):
             footer.columnconfigure(column, weight=1, uniform="output")
         self.classify_button = ttk.Button(footer, text="Rozpoznaj znaki", style="Primary.TButton",

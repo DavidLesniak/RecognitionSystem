@@ -92,7 +92,8 @@ class HistoryTable(tk.Frame):
         self._hovered = ""
         self._row_counter = 0
         self._last_layout_width = 0
-        self._preview_width = 48 if compact else 62
+        self._compact = compact
+        self._preview_width = 34 if compact else 62
         self._thumbnail_size = (34, 25) if compact else (42, 30)
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
@@ -105,8 +106,8 @@ class HistoryTable(tk.Frame):
         self.tree.column("#0", width=self._preview_width,
                          minwidth=self._preview_width, stretch=False, anchor="center")
         headings = ("Zdjęcie", "Znak", "Pewność  ?", "Decyzja  ?", "Godzina")
-        minimums = (110, 66, 76, 88, 78)
-        for key, title, minimum in zip(self.columns, headings, minimums):
+        self._minimums = dict(zip(self.columns, (78, 42, 68, 68, 60) if compact else (110, 66, 76, 88, 86)))
+        for key, title, minimum in zip(self.columns, headings, self._minimums.values()):
             topic = {"score": "Pewność modelu", "verdict": "Decyzja"}.get(key)
             self.tree.heading(key, text=title, anchor="w")
             if topic:
@@ -133,7 +134,7 @@ class HistoryTable(tk.Frame):
     def _show_heading_help(self, column: str, topic: str) -> None:
         """Pokazuje opis pod środkiem klikniętego nagłówka tabeli."""
         x = self.tree.column("#0", "width")
-        for key in self.columns:
+        for key in self._visible_columns():
             width = self.tree.column(key, "width")
             if key == column:
                 x += width // 2
@@ -188,16 +189,24 @@ class HistoryTable(tk.Frame):
         first, last = self.tree.yview()
         self._update_scrollbar(str(first), str(last))
 
+    def _visible_columns(self):
+        if self._compact and self.tree.winfo_width() < 515:
+            return ("sign", "score", "verdict", "time")
+        return self.columns
+
     def _resize_columns(self, event=None) -> None:
         width = self.tree.winfo_width() - self._preview_width - (11 if self.scrollbar.winfo_ismapped() else 0)
         if width <= 0 or width == self._last_layout_width:
             return
         self._last_layout_width = width
-        minimums = (110, 66, 76, 88, 78)
-        weights = (34, 15, 16, 20, 15)
-        usable = max(sum(minimums), width)
-        for key, minimum, weight in zip(self.columns, minimums, weights):
-            self.tree.column(key, width=max(minimum, usable * weight // 100))
+        columns = self._visible_columns()
+        self.tree.configure(displaycolumns=columns)
+        minimum = sum(self._minimums[key] for key in columns)
+        extra = max(0, width - minimum)
+        weights = dict(zip(self.columns, (4, 1, 2, 2, 2)))
+        scale = sum(weights[key] for key in columns)
+        for key in columns:
+            self.tree.column(key, width=self._minimums[key] + extra * weights[key] // scale)
 
     def _track_hover(self, event) -> None:
         item = self.tree.identify_row(event.y)
