@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import cv2
 import numpy as np
+from PIL import ImageTk
 
 from app import ImageViewer, read_image
 from classifier_adapter import Prediction
@@ -78,6 +79,53 @@ class ProcessingTests(unittest.TestCase):
 
 
 class EditorTests(unittest.TestCase):
+    def test_gradcam_tracks_selected_crop_and_reports_empty_map(self):
+        prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
+        assessment = {"decision": "ACCEPT", "margin": 0.98, "entropy": 0.06}
+        root = tk.Tk()
+        viewer = ImageViewer(root)
+        try:
+            root.update()
+            viewer.classifier = SimpleNamespace(class_names=("B-20", "A-7"))
+            viewer.sign_labels = {}
+            viewer.scene = np.full((100, 150, 3), 130, np.uint8)
+            viewer.signs = [DetectedSign((50, 25, 100, 75), 0.9, prediction, assessment)]
+            viewer.refresh_strip()
+            viewer.select_sign(0)
+            viewer.render_preview()
+
+            def preview():
+                # Pomijamy ozdobne tło otaczające fotografię.
+                frame = np.array(ImageTk.getimage(viewer.photo))
+                w, h = viewer.preview_size
+                y, x = (frame.shape[0]-h)//2, (frame.shape[1]-w)//2
+                return frame[y:y+h, x:x+w].copy()
+
+            original = preview()
+            heat = np.array([[0, 0], [1, 0.5]], dtype=np.float32)
+            with patch.object(viewer, 'make_heat', return_value=heat):
+                viewer.heat_button.invoke()
+                deadline = time.monotonic() + 5
+                while viewer.heat_future is not None and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(0.005)
+            self.assertIsNone(viewer.heat_future)
+            root.update()
+            self.assertTrue(viewer.heat_legend.winfo_ismapped())
+            view = preview()
+            h, w = view.shape[:2]
+            np.testing.assert_array_equal(original[:, :w//4], view[:, :w//4])
+            self.assertFalse(np.array_equal(original[h//2, w//2], view[h//2, w//2]))
+            viewer.heat_button.invoke()
+            np.testing.assert_array_equal(original, preview())
+            viewer.heatmap = np.zeros_like(heat)
+            viewer.heat_button.invoke()
+            self.assertIn("Brak dodatniego sygnału Grad-CAM dla klasy B-20", viewer.crop_preview["text"])
+            self.assertFalse(viewer.heat_legend.winfo_manager())
+            np.testing.assert_array_equal(original, preview())
+        finally:
+            viewer.close()
+
     def test_one_action_routes_closeup_scene_and_no_result(self):
         prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
         assessment = {"decision": "ACCEPT", "margin": 0.98, "entropy": 0.06}

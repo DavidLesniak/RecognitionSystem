@@ -15,6 +15,7 @@ from ui_icons import icon
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 from dashboard import Surface, Dashboard, card, label, performance, CARD, TILE, LINE, DIM, BLUE
 from metric_help import HelpButton
+from heatmap_view import heat_colors, overlay_heat
 from scene_analysis import SceneAnalyzer
 from classifier_adapter import ClassifierAdapter, V3_MODEL
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
@@ -290,7 +291,13 @@ class ImageViewer:
         crop_slot = ttk.Frame(details, height=138)
         crop_slot.pack(fill="both", expand=True, pady=(4, 0))
         crop_slot.pack_propagate(False)
-        self.crop_preview = ttk.Label(crop_slot, anchor="center", text="")
+        self.heat_legend = ttk.Frame(crop_slot)
+        scale = heat_colors(np.linspace(0, 1, 96, dtype=np.float32)[None, :], (96, 7))
+        self.scale_photo = tk.PhotoImage(data=cv2.imencode(".png", scale)[1].tobytes())
+        ttk.Label(self.heat_legend, text="Słaby", style="Muted.TLabel").pack(side="left")
+        ttk.Label(self.heat_legend, image=self.scale_photo).pack(side="left", padx=5)
+        ttk.Label(self.heat_legend, text="Silny", style="Muted.TLabel").pack(side="left")
+        self.crop_preview = ttk.Label(crop_slot, anchor="center", justify="center", text="")
         self.crop_preview.pack(fill="both", expand=True)
         self.crop_preview.bind("<Configure>", self.schedule_preview)
 
@@ -430,6 +437,7 @@ class ImageViewer:
         image, prediction = self.result, self.current_prediction
         self.heat_future = self.classification_executor.submit(self.make_heat, image, prediction)
         self.heat_job = self.root.after(60, self.finish_heat, image, prediction)
+        self.render_preview()
 
     def make_heat(self, image, prediction):
         from modul_weryfikacji.v3.grad_cam import grad_cam
@@ -437,9 +445,9 @@ class ImageViewer:
         index, _, heat = grad_cam(self.classifier.model, batch)
         if index != prediction.class_index:
             raise ValueError("Mapa dotyczy innej klasy niż wyświetlona.")
-        mask = cv2.resize(heat, (image.shape[1], image.shape[0]))[:, :, None] * 0.65
-        red = np.array([0, 0, 255], dtype=np.float32)
-        return (image * (1 - mask) + red * mask).astype(np.uint8)
+        if heat.ndim != 2 or not heat.size or not np.isfinite(heat).all():
+            raise ValueError("Model zwrócił nieprawidłową mapę Grad-CAM.")
+        return heat
 
     def finish_heat(self, image, prediction):
         if not self.heat_future.done():
@@ -713,19 +721,38 @@ class ImageViewer:
             self.root.after_cancel(self.resize_job)
         self.resize_job = self.root.after(120, self.render_preview)
 
+    def render_crop(self, heat, has_signal):
+        if has_signal and not self.heat_legend.winfo_manager():
+            self.heat_legend.pack(side="bottom", before=self.crop_preview)
+        elif not has_signal and self.heat_legend.winfo_manager():
+            self.heat_legend.pack_forget()
+        width = max(1, self.crop_preview.winfo_width() - 4)
+        height = max(1, self.crop_preview.winfo_height() - 4)
+        if self.show_heat.get() and not has_signal:
+            message = ("Obliczanie mapy Grad-CAM…" if heat is None else
+                       f"Brak dodatniego sygnału Grad-CAM dla klasy {self.current_prediction.class_name}.")
+            self.crop_preview.configure(image="", text=message, wraplength=width)
+            return
+        if self.result is None or (not self.signs and self.current_prediction is None):
+            self.crop_preview.configure(image="", text="")
+            return
+        if has_signal:
+            h, w = self.result.shape[:2]
+            scale = min(width / w, height / h)
+            crop = heat_colors(heat, (max(1, round(w * scale)), max(1, round(h * scale))))
+        else:
+            crop = make_preview(self.result, min(260, width), min(132, height), enlarge=True)
+        self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
+        self.crop_preview.configure(image=self.crop_photo, text="")
+
     def render_preview(self):
         if self.resize_job is not None:
             self.root.after_cancel(self.resize_job)
             self.resize_job = None
-        detail = self.heatmap if self.show_heat.get() and self.heatmap is not None else self.result
-        image = self.scene if self.signs else detail
-        if detail is not None and (self.signs or self.current_prediction is not None):
-            crop = make_preview(detail, min(260, max(1, self.crop_preview.winfo_width() - 4)),
-                                min(132, max(1, self.crop_preview.winfo_height() - 4)), enlarge=True)
-            self.crop_photo = tk.PhotoImage(data=cv2.imencode(".png", crop)[1].tobytes())
-            self.crop_preview.configure(image=self.crop_photo, text="")
-        else:
-            self.crop_preview.configure(image="", text="")
+        heat = self.heatmap if self.show_heat.get() else None
+        has_signal = heat is not None and heat.any()
+        self.render_crop(heat, has_signal)
+        image = self.scene if self.signs else self.result
         if image is None:
             return
         preview = make_preview(image, max(1, self.preview.winfo_width() - 4),
@@ -735,6 +762,14 @@ class ImageViewer:
             preview = preview.copy()
             scale_x = preview.shape[1] / image.shape[1]
             scale_y = preview.shape[0] / image.shape[0]
+            if has_signal:
+                # CNN analizował wybrany wycinek, także po ewentualnej edycji filtrami.
+                left, top, right, bottom = self.signs[self.selected_sign].box
+                x1, y1 = round(left * scale_x), round(top * scale_y)
+                x2, y2 = round(right * scale_x), round(bottom * scale_y)
+                if x2 > x1 and y2 > y1:
+                    crop = cv2.resize(self.result, (x2-x1, y2-y1))
+                    preview[y1:y2, x1:x2] = overlay_heat(crop, heat)
             for index, sign in enumerate(self.signs):
                 left, top, right, bottom = sign.box
                 start = round(left * scale_x), round(top * scale_y)
@@ -743,6 +778,8 @@ class ImageViewer:
                 cv2.rectangle(preview, start, end, color, 2)
                 cv2.putText(preview, str(index + 1), (start[0], max(16, start[1])),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+        elif has_signal:
+            preview = overlay_heat(preview, heat)
         width, height = max(1, self.preview.winfo_width()), max(1, self.preview.winfo_height())
         foreground = Image.fromarray(cv2.cvtColor(preview, cv2.COLOR_BGR2RGB))
         # Zachowujemy proporcje i środek zdjęcia, także przy przeliczaniu klikniętej ramki.
