@@ -8,6 +8,8 @@ from tkinter import ttk
 
 from PIL import Image, ImageOps, ImageTk
 
+from metric_help import show_help
+
 
 _NAVY = "#101a2a"
 _NAVY_ALT = "#132137"
@@ -102,10 +104,13 @@ class HistoryTable(tk.Frame):
         self.tree.heading("#0", text="" if compact else "Podgląd", anchor="w")
         self.tree.column("#0", width=self._preview_width,
                          minwidth=self._preview_width, stretch=False, anchor="center")
-        headings = ("Zdjęcie", "Znak", "Pewność", "Decyzja", "Godzina")
+        headings = ("Zdjęcie", "Znak", "Pewność  ?", "Decyzja  ?", "Godzina")
         minimums = (110, 66, 76, 88, 78)
         for key, title, minimum in zip(self.columns, headings, minimums):
+            topic = {"score": "Pewność modelu", "verdict": "Decyzja"}.get(key)
             self.tree.heading(key, text=title, anchor="w")
+            if topic:
+                self.tree.heading(key, command=lambda column=key, topic=topic: self._show_heading_help(column, topic))
             self.tree.column(key, width=minimum, minwidth=minimum, stretch=True, anchor="w")
 
         self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview,
@@ -124,6 +129,17 @@ class HistoryTable(tk.Frame):
         self.tree.bind("<Motion>", self._track_hover, add=True)
         self.tree.bind("<Leave>", self._clear_hover, add=True)
         self.tree.bind("<MouseWheel>", self._wheel, add=True)
+
+    def _show_heading_help(self, column: str, topic: str) -> None:
+        """Pokazuje opis pod środkiem klikniętego nagłówka tabeli."""
+        x = self.tree.column("#0", "width")
+        for key in self.columns:
+            width = self.tree.column(key, "width")
+            if key == column:
+                x += width // 2
+                break
+            x += width
+        show_help(self.tree, topic, x, 28)
 
     def insert_record(self, values: tuple[str, str, str, str, str], image=None) -> str:
         """Dodaje najnowszy rekord na górze i zwraca identyfikator wiersza."""

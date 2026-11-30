@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 from datetime import datetime
 from history_view import HistoryTable
+from metric_help import HelpButton
 from ui_icons import icon
 from model_statistics import build_statistics, read_matrix
 
@@ -170,7 +171,7 @@ class Surface(tk.Canvas):
         super().destroy()
 
 
-def card(parent, title, glyph, column, row=0, span=1):
+def card(parent, title, glyph, column, row=0, span=1, *, help_topic=None):
     outer = Surface(parent, bg=BG, width=1, height=1)
     outer.top, outer.bottom, outer.edge = "#1b2b44", CARD, LINE
     outer.header_height = 52
@@ -178,7 +179,10 @@ def card(parent, title, glyph, column, row=0, span=1):
     inner = tk.Frame(outer, bg=CARD)
     inner.place(x=13, y=51, relwidth=1, relheight=1, width=-26, height=-63)
     outer.create_image(25, 27, image=icon(parent.winfo_toplevel(), glyph, 25))
-    outer.create_text(46, 26, text=title, fill=TEXT, font=("Segoe UI", 13, "bold"), anchor="w")
+    title_item = outer.create_text(46, 26, text=title, fill=TEXT, font=("Segoe UI", 13, "bold"), anchor="w")
+    if help_topic:
+        outer.create_window(outer.bbox(title_item)[2] + 5, 26, anchor="w",
+                            window=HelpButton(outer, help_topic, background="#152135"))
     return inner
 
 
@@ -281,15 +285,23 @@ def performance(parent):
         tile = Surface(tiles,bg=CARD)
         tile.top,tile.bottom,tile.edge="#24354e","#19273d","#30415b"
         tile.place(relx=i/4,relwidth=.25,width=-5,height=96)
+        HelpButton(tile, name, background="#1e2d43").place(relx=1, x=-4, y=4, anchor="ne")
         def redraw(event,t=tile,n=name,v=value,g=symbol,c=color):
             t.render()
             t.delete("metric")
             for y,txt,fg,size in ((21,g,c,18),(48,n,DIM,10),(74,f"{v:.1%}".replace(".",","),TEXT,16)):
+                if y == 21 and event.width < 65:
+                    continue
                 font_size = size if event.width >= 78 else max(8, round(size * event.width / 78))
                 t.create_text(event.width/2,y,text=txt,fill=fg,
                               font=("Segoe UI",font_size,"bold" if y != 48 else "normal"),tags="metric")
         tile.bind("<Configure>",redraw)
-    label(box,"Precyzja, czułość i F1 · średnia makro",9,DIM).pack(anchor="w")
+    average = tk.Frame(box, bg=CARD)
+    average.pack(anchor="w")
+    HelpButton(average, "Średnia makro", background=CARD).pack(side="right", padx=(3, 0))
+    average_label = label(average, "Precyzja, czułość i F1 · średnia makro", 9, DIM, justify="left")
+    average_label.pack(side="left")
+    box.bind("<Configure>", lambda event: average_label.configure(wraplength=max(80, event.width-30)), add="+")
     tk.Frame(box,bg=LINE,height=1).pack(fill="x",pady=14)
     label(box,"Podgląd znaku",13,bold=True).pack(anchor="w")
     return box

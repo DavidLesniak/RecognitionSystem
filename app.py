@@ -14,6 +14,7 @@ import numpy as np
 from ui_icons import icon
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 from dashboard import Surface, Dashboard, card, label, performance, CARD, TILE, LINE, DIM, BLUE
+from metric_help import HelpButton
 from scene_analysis import SceneAnalyzer
 from classifier_adapter import ClassifierAdapter, V3_MODEL
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
@@ -121,6 +122,7 @@ class DecisionPanel(tk.Frame):
         score = tk.Frame(self, bg=CARD)
         score.pack(fill="x", pady=(20, 3))
         label(score,"Pewność modelu",11,bold=True).pack(side="left")
+        HelpButton(score, "Pewność modelu", background=CARD).pack(side="left", padx=4)
         self.value = label(score, "", 19, bold=True)
         self.value.pack(side="right")
         self.bar = tk.Canvas(self,height=9,bg=CARD,highlightthickness=0)
@@ -135,7 +137,10 @@ class DecisionPanel(tk.Frame):
             metrics.columnconfigure(i, weight=1, uniform="score")
             col = tk.Frame(metrics, bg=CARD)
             col.grid(row=0,column=i,sticky="ew")
-            label(col,title,10,DIM).pack(anchor="w")
+            heading = tk.Frame(col, bg=CARD)
+            heading.pack(anchor="w")
+            label(heading,title,10,DIM).pack(side="left")
+            HelpButton(heading, title, background=CARD).pack(side="left", padx=4)
             val = label(col,"—",15,bold=True)
             val.pack(anchor="w")
             self.metric_values.append(val)
@@ -274,7 +279,7 @@ class ImageViewer:
         self.preview_size = None
         self.refresh_strip()
 
-        sidebar = card(review, "Predykcja modelu", "prediction", 1)
+        sidebar = card(review, "Predykcja modelu", "prediction", 1, help_topic="Decyzja")
         details = performance(review)
         self.decision_panel = DecisionPanel(sidebar)
         self.decision_panel.pack(fill="x")

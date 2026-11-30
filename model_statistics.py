@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from classifier_adapter import V3_CLASSES, load_class_names
+from metric_help import HelpButton
 from pathlib import Path
 
 
@@ -27,8 +28,14 @@ def build_statistics(parent):
     total = sum(map(sum, matrix))
     correct = sum(row[i] for i, row in enumerate(matrix))
     ttk.Label(parent, text="Klasyfikacja CNN v3 na wycinkach znaków", font=("Segoe UI", 16, "bold")).pack(anchor="w")
-    ttk.Label(parent, text=f"PTSD · bez filtrów    |    {correct} / {total} poprawnych    |    Trafność {correct / total:.2%}").pack(anchor="w", pady=8)
-    ttk.Label(parent, text="Wiersze: rzeczywisty znak     •     Kolumny: klasa wskazana przez CNN").pack(anchor="w")
+    summary = tk.Frame(parent, bg="#080f1b")
+    summary.pack(anchor="w", pady=8)
+    ttk.Label(summary, text=f"PTSD · bez filtrów    |    {correct} / {total} poprawnych    |    Trafność {correct / total:.2%}").pack(side="left")
+    HelpButton(summary, "Trafność", background="#080f1b").pack(side="left", padx=(6, 0))
+    axes = tk.Frame(parent, bg="#080f1b")
+    axes.pack(anchor="w")
+    ttk.Label(axes, text="Wiersze: rzeczywisty znak     •     Kolumny: klasa wskazana przez CNN").pack(side="left")
+    HelpButton(axes, "Macierz pomyłek", background="#080f1b").pack(side="left", padx=(6, 0))
     frame = ttk.Frame(parent)
     frame.pack(fill="both", expand=True, pady=8)
     frame.columnconfigure(0, weight=1)
