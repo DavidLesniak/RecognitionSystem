@@ -96,7 +96,7 @@ class HistoryTable(tk.Frame):
         self._compact = compact
         if not compact:
             self.columns = (*self.columns, "date")
-        self._preview_width = 34 if compact else 62
+        self._preview_width = 48 if compact else 62
         self._thumbnail_size = (34, 25) if compact else (42, 30)
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
@@ -165,7 +165,6 @@ class HistoryTable(tk.Frame):
         if photo is not None:
             self._photos[item] = photo
             self.tree.item(item, image=photo)
-        self.after_idle(self._sync_scrollbar)
         return item
 
     def _make_thumbnail(self, source) -> ImageTk.PhotoImage | None:
@@ -195,10 +194,6 @@ class HistoryTable(tk.Frame):
             self.scrollbar.grid(row=0, column=1, sticky="ns", padx=(3, 0))
         else:
             self.scrollbar.grid_remove()
-
-    def _sync_scrollbar(self) -> None:
-        first, last = self.tree.yview()
-        self._update_scrollbar(str(first), str(last))
 
     def _visible_columns(self):
         if self._compact and self.tree.winfo_width() < 515:

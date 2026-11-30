@@ -152,6 +152,8 @@ class EditorTests(unittest.TestCase):
             viewer.box_toggle.invoke()
             self.assertFalse(np.array_equal(with_boxes, preview()))
             viewer.thumbnail_widgets[1].invoke()
+            root.update_idletasks()
+            viewer.render_preview()
             root.update()
             self.assertFalse(viewer.box_toggle.winfo_ismapped())
             self.assertEqual(viewer.preview_size[0], viewer.preview_size[1])

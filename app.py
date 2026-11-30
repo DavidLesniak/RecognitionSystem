@@ -204,7 +204,7 @@ class ImageViewer:
         self.open_button.pack(side="right")
         self.show_boxes = tk.BooleanVar(value=True)
         self.box_toggle = ttk.Checkbutton(photo_header, text="Ramki znaków", variable=self.show_boxes,
-                                         command=self.render_preview)
+                                         style="Heat.TCheckbutton", command=self.render_preview)
         self.info = tk.StringVar()
         self.status = tk.StringVar()
         caption = tk.Frame(image_card, bg=CARD)
