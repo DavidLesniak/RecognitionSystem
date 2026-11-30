@@ -118,6 +118,14 @@ def install_buttons(root):
                                     ("active", "#182331")])
     style.configure("Nav.TButton", foreground=DIM)
     style.configure("Selected.Nav.TButton", font=("Segoe UI", 10), foreground=TEXT)
+    style.layout("Header.TButton", [
+        ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})
+    ])
+    style.configure("Header.TButton", background=HEADER[-1], foreground=DIM,
+                    font=("Segoe UI", 10), padding=(10, 5))
+    style.map("Header.TButton", background=[("active", HEADER[-1]), ("pressed", HEADER[-1])],
+              foreground=[("focus", BLUE), ("active", TEXT)])
+    style.configure("Selected.Header.TButton", foreground=TEXT)
 
 
 def install_heat_switch(root, style):
@@ -209,8 +217,10 @@ class Dashboard:
         self.active_page = None
         install_buttons(root)
         install_heat_switch(root, ttk.Style(root))
-        header = GradientCanvas(root, HEADER)
-        header.pack(fill="x")
+        topbar = tk.Frame(root, bg=HEADER[-1])
+        topbar.pack(fill="x")
+        header = GradientCanvas(topbar, HEADER, width=1)
+        header.pack(side="left", fill="both", expand=True)
         brand = header.create_text(65, 10, text="RecognitionSystem", anchor="nw", fill=TEXT,
                                    font=("Segoe UI", 15, "bold"))
         models = header.create_text(66, header.bbox(brand)[3], text="CNN v3  /  YOLO v1", anchor="nw",
@@ -218,15 +228,20 @@ class Dashboard:
         height = header.bbox(models)[3] + 11
         header.configure(height=height)
         header.create_image(37, height//2, image=icon(root, "road", 35, BLUE))
-        tabs = tk.Frame(header, bg=header["bg"])
-        tabs.place(relx=1, rely=0.5, x=-16, anchor="e")
-        self.pages, self.buttons = {}, {}
+        tabs = tk.Frame(topbar, bg=topbar["bg"])
+        tabs.pack(side="right", padx=(0, 16))
+        self.pages, self.buttons, self.tab_lines = {}, {}, {}
         for name, title in (("Główna", "Rozpoznawanie"), ("Statystyki", "Statystyki"), ("Historia", "Historia")):
             page = GradientCanvas(root, width=1, height=1)
             self.pages[name] = page
-            btn = ttk.Button(tabs, text=title, width=0, command=lambda n=name: self.show(n))
-            btn.pack(side="left", padx=(3, 0))
+            tab = tk.Frame(tabs, bg=tabs["bg"])
+            tab.pack(side="left", padx=(3, 0))
+            btn = ttk.Button(tab, text=title, width=0, style="Header.TButton", command=lambda n=name: self.show(n))
+            btn.pack()
+            line = tk.Frame(tab, height=2, bg=tabs["bg"])
+            line.pack(fill="x", padx=10)
             self.buttons[name] = btn
+            self.tab_lines[name] = line
 
         self.top = self.pages["Główna"]
         self.top.columnconfigure(0, weight=3, uniform="workspace")
@@ -260,7 +275,8 @@ class Dashboard:
     def show(self, name):
         for key, page in self.pages.items():
             page.pack_forget()
-            self.buttons[key].configure(style="Selected.Nav.TButton" if key == name else "Nav.TButton")
+            self.buttons[key].configure(style="Selected.Header.TButton" if key == name else "Header.TButton")
+            self.tab_lines[key].configure(bg=BLUE if key == name else HEADER[-1])
         page = self.pages[name]
         page.pack(fill="both", expand=True)
         if name == "Statystyki" and not page.winfo_children():
