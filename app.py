@@ -85,8 +85,8 @@ def configure_styles(root):
     style.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", "#ffffff")])
     style.configure("TButton", padding=(9, 5), foreground=INK, background=SURFACE,
                     bordercolor=EDGE, lightcolor=SURFACE, darkcolor=SURFACE, focuscolor=ACCENT)
-    style.map("TButton", background=[("disabled", "#192738"), ("pressed", "#25445a"),
-                                     ("active", "#27455d")],
+    # Kształt i kolor po najechaniu rysuje zaokrąglony obraz przycisku.
+    style.map("TButton", background=[("disabled", SURFACE), ("pressed", SURFACE), ("active", SURFACE)],
               foreground=[("disabled", "#6e7f95")])
 
 

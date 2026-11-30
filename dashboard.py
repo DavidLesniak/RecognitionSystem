@@ -110,6 +110,10 @@ def install_buttons(root):
     style.map("Primary.TButton", foreground=[("disabled", "#8191a1")])
     style.configure("Tool.TButton", anchor="w", padding=(11, 5))
     style.configure("Quiet.TButton", padding=(7, 4), font=("Segoe UI", 9))
+    for name in ("Nav.TButton", "Selected.Nav.TButton"):
+        style.configure(name, background="#182331")
+        style.map(name, background=[("disabled", "#182331"), ("pressed", "#182331"),
+                                    ("active", "#182331")])
     style.configure("Nav.TButton", foreground=DIM)
     style.configure("Selected.Nav.TButton", font=("Segoe UI", 10), foreground=TEXT)
 
