@@ -85,6 +85,8 @@ def configure_styles(root):
     style.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", "#ffffff")])
     style.configure("TButton", padding=(9, 5), foreground=INK, background=SURFACE,
                     bordercolor=EDGE, lightcolor=SURFACE, darkcolor=SURFACE, focuscolor=ACCENT)
+    style.configure("Analysis.Horizontal.TProgressbar", troughcolor="#203247", background="#65b9d6",
+                    lightcolor="#65b9d6", darkcolor="#65b9d6", bordercolor="#203247", thickness=5)
     # Kształt i kolor po najechaniu rysuje zaokrąglony obraz przycisku.
     style.map("TButton", background=[("disabled", SURFACE), ("pressed", SURFACE), ("active", SURFACE)],
               foreground=[("disabled", "#6e7f95")])
@@ -181,6 +183,7 @@ class ImageViewer:
         self.classification_executor = ThreadPoolExecutor(max_workers=1)
         self.classification_future = None
         self.classification_job = None
+        self.analysis_progress_running = False
         self.resize_job = None
         self.edit_job = None
         self.resetting = False
@@ -317,6 +320,11 @@ class ImageViewer:
         self.heat_button = ttk.Checkbutton(actions, text="Mapa Grad-CAM", style="Heat.TCheckbutton",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.grid(row=3, column=0, sticky="ew", pady=(2, 0))
+        self.analysis_progress_slot = tk.Frame(actions, bg=CARD, height=9)
+        self.analysis_progress_slot.grid(row=4, column=0, sticky="ew", pady=(7, 0))
+        self.analysis_progress_slot.grid_propagate(False)
+        self.analysis_progress = ttk.Progressbar(
+            self.analysis_progress_slot, mode="indeterminate", style="Analysis.Horizontal.TProgressbar")
 
         footer = tk.Frame(image_card, bg=CARD)
         footer.pack(side="bottom", before=caption, fill="x", pady=(8, 0))
@@ -378,6 +386,20 @@ class ImageViewer:
         self.save_button.configure(state="normal" if valid else "disabled")
         self.update_classify_button()
 
+    def start_analysis_progress(self):
+        if self.analysis_progress_running:
+            return
+        self.analysis_progress.place(x=0, y=2, relwidth=1, height=5)
+        self.analysis_progress.start(14)
+        self.analysis_progress_running = True
+
+    def stop_analysis_progress(self):
+        if not self.analysis_progress_running:
+            return
+        self.analysis_progress.stop()
+        self.analysis_progress.place_forget()
+        self.analysis_progress_running = False
+
     def update_classify_button(self):
         available = self.can_classify()
         self.classify_button.configure(text="Klasyfikuj wycinek" if self.selected_sign is not None else "Rozpoznaj znaki",
@@ -435,6 +457,7 @@ class ImageViewer:
                                         self.sign_labels, closeup=closeup)
 
     def clear_classification(self):
+        self.stop_analysis_progress()
         self.current_prediction = self.heatmap = None
         self.show_heat.set(False)
         self.heat_button.configure(state="disabled")
@@ -462,11 +485,13 @@ class ImageViewer:
             self.status.set("")
             self.scene_future = self.classification_executor.submit(
                 self.scene_analyzer.analyze, image, self.classify_image)
+            self.start_analysis_progress()
             self.set_busy(True)
             self.scene_job = self.root.after(60, self.finish_scene, image)
             return
         self.decision_panel.show_message("Klasyfikowanie…")
         self.classification_future = self.classification_executor.submit(self.classify_image, image)
+        self.start_analysis_progress()
         self.update_classify_button()
         self.classification_job = self.root.after(50, self.poll_classification, image)
 
@@ -476,6 +501,7 @@ class ImageViewer:
             return
         future, self.classification_future = self.classification_future, None
         self.classification_job = None
+        self.stop_analysis_progress()
         self.update_classify_button()
         if image is not self.result or not self.can_classify():
             return
@@ -520,6 +546,7 @@ class ImageViewer:
             return
         future, self.scene_future = self.scene_future, None
         self.scene_job = None
+        self.stop_analysis_progress()
         self.set_busy(self.future is not None)
         if image is not self.result or not self.can_classify():
             return
@@ -798,6 +825,7 @@ class ImageViewer:
         self.status.set(f"Zapisano: {path.name} i {metadata_path.name}")
 
     def close(self):
+        self.stop_analysis_progress()
         for job in (self.heat_job, self.scene_job, self.edit_job, self.resize_job, self.classification_job):
             if job is not None:
                 self.root.after_cancel(job)
