@@ -686,7 +686,8 @@ class ImageViewer:
             self.heat_legend.place_forget()
             if self.show_heat.get() and self.current_prediction is not None:
                 message = ("Obliczanie mapy Grad-CAM…" if heat is None else
-                           f"Brak dodatniego sygnału Grad-CAM dla klasy {self.current_prediction.class_name}.")
+                           f"Rozpoznano {self.current_prediction.class_name}. W tej warstwie Grad-CAM "
+                           "nie wskazał obszaru o dodatnim wpływie na wynik klasy.")
                 self.heat_note.configure(text=message, wraplength=max(80, self.preview.winfo_width()-36))
                 self.heat_note.place(relx=0.5, rely=1, y=-8, anchor="s")
             else:
