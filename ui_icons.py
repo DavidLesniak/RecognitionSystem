@@ -1,9 +1,13 @@
 """Małe ikony pulpitu, rysowane w wysokiej rozdzielczości dla Tk."""
-from PIL import Image, ImageDraw, ImageFilter, ImageTk
+from PIL import Image, ImageDraw, ImageTk
+
+from ui_display import pixels
 
 
 def icon(root, name, size=22, color="#52beff"):
+    root = root.winfo_toplevel()
     cache = root.__dict__.setdefault("_ui_icons", {})
+    size = pixels(root, size)
     key = (name, size, color)
     if key in cache:
         return cache[key]
@@ -24,6 +28,12 @@ def icon(root, name, size=22, color="#52beff"):
         line(3,26,15,5,17,5,29,26,28,28,4,28,3,26)
         line(16,13,16,17)
         line(16,20,16,24)
+    elif name == "help":
+        circle((3, 3, 29, 29))
+        pen.arc((12 * scale, 9 * scale, 21 * scale, 17 * scale), 180, 420,
+                fill=255, width=2 * scale)
+        line(19, 16, 16, 18, 16, 20)
+        pen.ellipse((15 * scale, 22 * scale, 17 * scale, 24 * scale), fill=255)
     elif name == "photo":
         box((4,6,28,26))
         circle((9,10,13,14))
@@ -83,11 +93,13 @@ def icon(root, name, size=22, color="#52beff"):
         line(x,7,x+8*d,16,x,25)
     else:
         raise ValueError(name)
-    glow = Image.new("RGBA", mask.size, color)
-    glow.putalpha(mask.filter(ImageFilter.GaussianBlur(2*scale)).point(lambda v: v//2))
-    symbol = Image.new("RGBA", mask.size, color)
-    symbol.putalpha(mask)
-    glow.alpha_composite(symbol)
-    photo = ImageTk.PhotoImage(glow.resize((size,size),Image.Resampling.LANCZOS), master=root)
+    symbol = Image.new("RGBA", (size, size), color)
+    symbol.putalpha(mask.resize(symbol.size, Image.Resampling.LANCZOS))
+    photo = ImageTk.PhotoImage(symbol, master=root)
     cache[key] = photo
     return photo
+
+
+def button_icon(root, name, size=22, color="#52beff"):
+    """Własna ikona stanu disabled zapobiega nakładaniu stipple przez Ttk."""
+    return (icon(root, name, size, color), "disabled", icon(root, name, size, "#8596a7"))

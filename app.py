@@ -10,9 +10,10 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 import numpy as np
 
-from ui_icons import icon
-from PIL import Image, ImageDraw, ImageFilter, ImageTk
-from dashboard import Dashboard, label, BG, CARD, LINE, DIM
+from ui_display import enable_native_dpi, pixels
+from ui_icons import button_icon
+from PIL import Image, ImageFilter, ImageTk
+from dashboard import Dashboard, label, round_preview, BG, CARD, LINE, DIM
 from metric_help import HelpButton
 from heatmap_view import heat_colors, overlay_heat
 from scene_analysis import SceneAnalyzer
@@ -85,8 +86,16 @@ def configure_styles(root):
     style.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", "#ffffff")])
     style.configure("TButton", padding=(9, 5), foreground=INK, background=SURFACE,
                     bordercolor=EDGE, lightcolor=SURFACE, darkcolor=SURFACE, focuscolor=ACCENT)
-    style.configure("Analysis.Horizontal.TProgressbar", troughcolor="#203247", background="#65b9d6",
-                    lightcolor="#65b9d6", darkcolor="#65b9d6", bordercolor="#203247", thickness=5)
+    # Rozmiar ruchomego segmentu musi być jawny także w krótkim, cienkim pasku.
+    root.analysis_pulse = tk.PhotoImage(master=root, width=pixels(root, 62), height=pixels(root, 5))
+    root.analysis_pulse.put("#68baff", to=(0, 0, root.analysis_pulse.width(), root.analysis_pulse.height()))
+    style.element_create("Analysis.Horizontal.Progressbar.pbar", "image", root.analysis_pulse)
+    style.layout("Analysis.Horizontal.TProgressbar", [
+        ("Horizontal.Progressbar.trough", {"sticky": "nsew", "children": [
+            ("Analysis.Horizontal.Progressbar.pbar", {"side": "left", "sticky": "ns"})]})
+    ])
+    style.configure("Analysis.Horizontal.TProgressbar", troughcolor="#203247", bordercolor="#203247",
+                    borderwidth=0, padding=0)
     # Kształt i kolor po najechaniu rysuje zaokrąglony obraz przycisku.
     style.map("TButton", background=[("disabled", SURFACE), ("pressed", SURFACE), ("active", SURFACE)],
               foreground=[("disabled", "#6e7f95")])
@@ -100,7 +109,9 @@ class DecisionPanel(tk.Frame):
         header.pack(fill="x")
         label(header, "Wynik rozpoznania", 10, DIM).pack(side="left")
         HelpButton(header, "Decyzja", background=CARD).pack(side="left", padx=4)
-        self.badge = tk.Canvas(header, bg=CARD, width=76, height=26, bd=0, highlightthickness=0)
+        self.badge_size = (pixels(header, 76), pixels(header, 26))
+        self.badge = tk.Canvas(header, bg=CARD, width=self.badge_size[0], height=self.badge_size[1],
+                               bd=0, highlightthickness=0)
         self.badge.pack(side="right")
         self.title = label(self, "", 20, bold=True, justify="left", wraplength=265)
         self.title.pack(fill="x", pady=(1, 0))
@@ -142,8 +153,12 @@ class DecisionPanel(tk.Frame):
         verdict = assessment["decision"]
         bg, fg = DECISION_COLORS[verdict]
         self.badge.delete("all")
-        self.badge.create_line(13, 13, 63, 13, width=24, capstyle="round", fill=bg)
-        self.badge.create_text(38, 13, text=verdict, fill=fg, font=("Segoe UI", 9, "bold"))
+        width, height = self.badge_size
+        plate = Image.new("RGB", self.badge_size, bg)
+        round_preview(plate, height // 2, CARD)
+        self.badge_photo = ImageTk.PhotoImage(plate, master=self.badge)
+        self.badge.create_image(0, 0, image=self.badge_photo, anchor="nw")
+        self.badge.create_text(width // 2, height // 2, text=verdict, fill=fg, font=("Segoe UI", 9, "bold"))
         for widget, value in zip(self.metric_values, (
                 f"{prediction.confidence:.1%}", f'{assessment["margin"]*100:.1f} p.p.', f'{assessment["entropy"]:.3f}')):
             widget.configure(text=value.replace(".", ",", 1))
@@ -202,7 +217,7 @@ class ImageViewer:
         photo_header = tk.Frame(image_card, bg=CARD)
         photo_header.pack(fill="x", pady=(0, 10))
         label(photo_header, "Zdjęcie", 14, bold=True).pack(side="left")
-        self.open_button = ttk.Button(photo_header, text="Wczytaj zdjęcie", image=icon(root, "folder", 17),
+        self.open_button = ttk.Button(photo_header, text="Wczytaj zdjęcie", image=button_icon(root, "folder", 17),
                                       compound="left", command=self.choose_image)
         self.open_button.pack(side="right")
         self.show_boxes = tk.BooleanVar(value=True)
@@ -242,12 +257,14 @@ class ImageViewer:
         self.carousel = tk.Frame(panel, bg=CARD)
         self.carousel.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         self.carousel.columnconfigure(1, weight=1)
-        self.strip = tk.Canvas(self.carousel, height=68, highlightthickness=0, bd=0,
-                               xscrollincrement=72, background=CARD)
+        self.thumb_width = pixels(root, 68)
+        self.thumb_step = self.thumb_width + pixels(root, 4)
+        self.strip = tk.Canvas(self.carousel, height=pixels(root, 68), highlightthickness=0, bd=0,
+                              xscrollincrement=self.thumb_step, background=CARD)
         self.strip.grid(row=0, column=1, sticky="ew")
         self.arrows = []
         for column, direction, name in ((0,-1,"back"),(2,1,"next")):
-            arrow = ttk.Button(self.carousel, image=icon(root,name,16), style="Thumb.TButton",
+            arrow = ttk.Button(self.carousel, image=button_icon(root,name,16), style="Thumb.TButton",
                                command=lambda d=direction:self.strip.xview_scroll(d,"units"))
             arrow.grid(row=0, column=column, sticky="ns", padx=2)
             self.arrows.append(arrow)
@@ -269,7 +286,7 @@ class ImageViewer:
         self.filter_dialog.protocol("WM_DELETE_WINDOW", self.filter_dialog.withdraw)
         controls = ttk.Frame(self.filter_dialog, padding=16)
         controls.pack(fill="both", expand=True)
-        self.filter_dialog.geometry("410x310")
+        self.filter_dialog.geometry(f"{pixels(root, 410)}x{pixels(root, 310)}")
         self.controls = controls
         controls.columnconfigure(1, weight=1)
         self.variables, self.widgets = {}, []
@@ -315,12 +332,12 @@ class ImageViewer:
         tk.Frame(actions, bg=LINE, height=1).grid(row=1, column=0, sticky="ew", pady=(10, 9))
 
         self.filter_toggle = ttk.Button(actions, text="Filtry obrazu", style="Tool.TButton", command=self.toggle_filters,
-                                        image=icon(root, "filters", 18), compound="left")
+                                        image=button_icon(root, "filters", 18), compound="left")
         self.filter_toggle.grid(row=2, column=0, sticky="ew")
         self.heat_button = ttk.Checkbutton(actions, text="Mapa Grad-CAM", style="Heat.TCheckbutton",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.grid(row=3, column=0, sticky="ew", pady=(2, 0))
-        self.analysis_progress_slot = tk.Frame(actions, bg=CARD, height=9)
+        self.analysis_progress_slot = tk.Frame(actions, bg=CARD, height=pixels(root, 9))
         self.analysis_progress_slot.grid(row=4, column=0, sticky="ew", pady=(7, 0))
         self.analysis_progress_slot.grid_propagate(False)
         self.analysis_progress = ttk.Progressbar(
@@ -331,14 +348,14 @@ class ImageViewer:
         for column in (0, 1):
             footer.columnconfigure(column, weight=1, uniform="output")
         self.classify_button = ttk.Button(footer, text="Rozpoznaj znaki", style="Primary.TButton",
-                                          image=icon(root, "detect", 21, "#102f48"), compound="left",
+                                          image=button_icon(root, "detect", 21, "#102f48"), compound="left",
                                           command=self.start_classification)
         self.classify_button.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         self.save_button = ttk.Button(footer, text="Zapisz wynik", style="Quiet.TButton", command=self.save,
-                                      image=icon(root, "save", 16), compound="left")
+                                      image=button_icon(root, "save", 16), compound="left")
         self.save_button.grid(row=1, column=0, sticky="ew", padx=(0, 3))
         self.reset_button = ttk.Button(footer, text="Przywróć oryginał", style="Quiet.TButton", command=self.reset,
-                                       image=icon(root, "reset", 16), compound="left")
+                                       image=button_icon(root, "reset", 16), compound="left")
         self.reset_button.grid(row=1, column=1, sticky="ew", padx=(3, 0))
         self.set_busy(False)
 
@@ -389,7 +406,7 @@ class ImageViewer:
     def start_analysis_progress(self):
         if self.analysis_progress_running:
             return
-        self.analysis_progress.place(x=0, y=2, relwidth=1, height=5)
+        self.analysis_progress.place(x=0, y=pixels(self.root, 2), relwidth=1, height=pixels(self.root, 5))
         self.analysis_progress.start(14)
         self.analysis_progress_running = True
 
@@ -604,7 +621,7 @@ class ImageViewer:
             else:
                 left, top, right, bottom = sign.box
                 image, title, index = self.scene[top:bottom, left:right], sign.prediction.class_name, slot - 1
-            thumb = make_preview(image, 65, 40, enlarge=True)
+            thumb = make_preview(image, pixels(self.root, 65), pixels(self.root, 40), enlarge=True)
             photo = tk.PhotoImage(data=cv2.imencode(".png", thumb)[1].tobytes())
             self.thumb_photos.append(photo)
             button = ttk.Button(self.strip, image=photo, text=title,
@@ -612,9 +629,10 @@ class ImageViewer:
             self.thumbnail_widgets.append(button)
             button.bind("<MouseWheel>", self.scroll_wheel)
             button.bind("<FocusIn>", lambda event, i=slot: self.reveal_thumbnail(i))
-            self.strip.create_window(x, 2, anchor="nw", width=68, height=62, window=button)
-            x += 72
-        self.strip.configure(scrollregion=(0, 0, x, 68))
+            self.strip.create_window(x, 2, anchor="nw", width=self.thumb_width, height=pixels(self.root, 62),
+                                     window=button)
+            x += self.thumb_step
+        self.strip.configure(scrollregion=(0, 0, x, pixels(self.root, 68)))
         self.strip.xview_moveto(0)
 
     def scroll_wheel(self, event):
@@ -625,10 +643,10 @@ class ImageViewer:
     def reveal_thumbnail(self, index):
         left = self.strip.canvasx(0)
         right = left + self.strip.winfo_width()
-        start = index * 72
-        if start < left or start + 68 > right:
-            origin = start if start < left else start + 72 - self.strip.winfo_width()
-            self.strip.xview_moveto(max(0, origin) / (72 * len(self.thumbnail_widgets)))
+        start = index * self.thumb_step
+        if start < left or start + self.thumb_width > right:
+            origin = start if start < left else start + self.thumb_step - self.strip.winfo_width()
+            self.strip.xview_moveto(max(0, origin) / (self.thumb_step * len(self.thumbnail_widgets)))
 
     def select_at_pointer(self, event):
         if not self.signs or self.selected_sign is not None or not self.show_boxes.get() or not self.preview_size:
@@ -773,9 +791,9 @@ class ImageViewer:
                 start = round(left * scale_x), round(top * scale_y)
                 end = round(right * scale_x), round(bottom * scale_y)
                 color = (255, 190, 40)
-                cv2.rectangle(preview, start, end, color, 2)
+                cv2.rectangle(preview, start, end, color, 2, cv2.LINE_AA)
                 cv2.putText(preview, str(index + 1), (start[0], max(16, start[1])),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2, cv2.LINE_AA)
         elif has_signal:
             preview = overlay_heat(preview, heat)
         width, height = max(1, self.preview.winfo_width()), max(1, self.preview.winfo_height())
@@ -785,9 +803,7 @@ class ImageViewer:
         matte = Image.blend(Image.new("RGB", matte.size, "#0c1626"), matte, 0.12)
         display = matte.resize((width,height), Image.Resampling.BILINEAR)
         display.paste(foreground, ((width-foreground.width)//2, (height-foreground.height)//2))
-        mask = Image.new("L", display.size)
-        ImageDraw.Draw(mask).rounded_rectangle((0,0,width-1,height-1), radius=9, fill=255)
-        display.putalpha(mask)
+        round_preview(display, pixels(self.preview, 9), "#101c2b")
         self.photo = ImageTk.PhotoImage(display, master=self.root)
         self.preview.configure(image=self.photo, text="")
 
@@ -835,6 +851,7 @@ class ImageViewer:
 
 
 if __name__ == "__main__":
+    enable_native_dpi()
     window = tk.Tk()
     ImageViewer(window)
     window.mainloop()

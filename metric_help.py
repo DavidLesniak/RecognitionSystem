@@ -2,6 +2,8 @@
 
 import tkinter as tk
 
+from ui_icons import icon
+
 
 EXPLANATIONS = {
     "Trafność": (
@@ -117,15 +119,17 @@ def show_help(widget, topic, x, y, *, pinned=True):
 
 class HelpButton(tk.Canvas):
     def __init__(self, parent, topic, *, background):
-        super().__init__(parent, width=20, height=20, bg=background, borderwidth=0,
+        glyph = icon(parent, "help", 20, "#a3bed5")
+        super().__init__(parent, width=glyph.width(), height=glyph.height(), bg=background, borderwidth=0,
                          highlightthickness=0, takefocus=True, cursor="hand2")
         self.topic = topic
         self.pending = None
-        self.create_oval(2, 2, 18, 18, outline="#7491ae", tags="ring")
-        self.create_text(10, 10, text="?", fill="#b9d5ea", font=("Segoe UI", 8, "bold"))
+        self._glyph = glyph
+        self._focus_glyph = icon(parent, "help", 20, "#67d5ff")
+        self._mark = self.create_image(0, 0, image=glyph, anchor="nw")
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
-        self.bind("<FocusIn>", lambda event: self.itemconfigure("ring", outline="#67d5ff", width=2))
+        self.bind("<FocusIn>", lambda event: self.itemconfigure(self._mark, image=self._focus_glyph))
         self.bind("<FocusOut>", self._focus_out)
         for sequence in ("<ButtonRelease-1>", "<Return>", "<space>"):
             self.bind(sequence, self._open)
@@ -154,7 +158,7 @@ class HelpButton(tk.Canvas):
             popup.close()
 
     def _focus_out(self, event):
-        self.itemconfigure("ring", outline="#7491ae", width=1)
+        self.itemconfigure(self._mark, image=self._glyph)
         popup = getattr(self.winfo_toplevel(), "_metric_help", None)
         if popup and popup.owner is self:
             popup.close()

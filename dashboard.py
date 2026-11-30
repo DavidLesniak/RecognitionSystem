@@ -9,6 +9,7 @@ from datetime import datetime
 from history_view import HistoryTable
 from recognition_history import RecognitionHistory
 from ui_background import GradientCanvas, HEADER
+from ui_display import pixels
 from ui_icons import icon
 from model_statistics import build_statistics
 
@@ -44,14 +45,29 @@ def _extend_center(image, width, height, inset):
 @lru_cache(maxsize=32)
 def _rounded_masks(width, height, radius):
     # Wygładzanie jest potrzebne tylko w rogach i wzdłuż brzegu.
-    size = width * 2, height * 2
-    bounds = (1, 1, size[0]-2, size[1]-2)
+    scale = 4
+    size = width * scale, height * scale
+    bounds = (0, 0, size[0]-1, size[1]-1)
     alpha = Image.new("L", size)
     outline = Image.new("L", size)
-    ImageDraw.Draw(alpha).rounded_rectangle(bounds, radius * 2, fill=255)
-    ImageDraw.Draw(outline).rounded_rectangle(bounds, radius * 2, outline=255, width=2)
+    ImageDraw.Draw(alpha).rounded_rectangle(bounds, radius * scale, fill=255)
+    ImageDraw.Draw(outline).rounded_rectangle(bounds, radius * scale, outline=255, width=scale)
     return (outline.resize((width, height), Image.Resampling.LANCZOS),
             alpha.resize((width, height), Image.Resampling.LANCZOS))
+
+
+def round_preview(image, radius, background):
+    """Wygładź cztery narożniki podglądu bez przeliczania całego zdjęcia."""
+    side = min(radius + 3, image.width // 2, image.height // 2)
+    if side <= 1:
+        return
+    _, mask = _rounded_masks(2 * side, 2 * side, min(radius, side))
+    for x, u in ((0, 0), (image.width - side, side)):
+        for y, v in ((0, 0), (image.height - side, side)):
+            area = (x, y, x + side, y + side)
+            corner = Image.new("RGB", (side, side), background)
+            corner.paste(image.crop(area), mask=mask.crop((u, v, u + side, v + side)))
+            image.paste(corner, (x, y))
 
 
 def surface(width, height, radius, top, bottom, edge, *, header_height=None):
@@ -92,17 +108,22 @@ def install_buttons(root):
         primary = name == "Primary.TButton"
         focus = ("#9ed0ff", "#76bbff", "#d0eaff") if primary else ("#2d4056", "#263748", BLUE)
         hover = ("#a5d6ff", "#88c4ff", "#c5e5ff") if primary else ("#324456", "#2b3b4e", "#475e75")
+        radius = pixels(root, 10)
+        inset = radius + 3
         for top, bottom, line in ((base, lower, border), ("#22303e", "#1f2c39", "#2c3b4b"), focus, hover):
             # Tk kafelkuje środek tekstury. Większy kafel ogranicza liczbę operacji rysowania.
-            image = surface(33, 33, 13, top, bottom, line)
-            image = _extend_center(image, 104, 48, 16)
+            side = 2 * inset + 1
+            shape = surface(side, side, radius, top, bottom, line)
+            image = Image.new("RGB", shape.size, CARD)
+            image.paste(shape, mask=shape.getchannel("A"))
+            image = _extend_center(image, pixels(root, 104), pixels(root, 48), inset)
             photo = ImageTk.PhotoImage(image, master=root)
             root.button_images.append(photo)
             states.append(photo)
         element = name + ".rounded"
         style.element_create(element, "image", states[0], ("disabled", states[1]),
-                             ("focus", states[2]), ("active", states[3]), border=16,
-                             width=25, height=25, padding=0, sticky="nsew")
+                             ("focus", states[2]), ("active", states[3]), border=inset,
+                             width=pixels(root, 25), height=pixels(root, 25), padding=0, sticky="nsew")
         style.layout(name, [(element, {"sticky":"nsew", "children":[
             ("Button.padding", {"sticky":"nsew","children":[("Button.label", {"sticky":"nsew"})]})]})])
         style.configure(name, padding=pad, foreground=TEXT, background=CARD,
@@ -130,17 +151,18 @@ def install_buttons(root):
 
 def install_heat_switch(root, style):
     images = []
-    for track, knob, x in (("#273a54","#a9bbd1",4),("#174a76","#64d4ff",17),
-                           ("#1e2b3e","#536982",4)):
-        pic = Image.new("RGBA",(64,36))
+    size = (pixels(root, 32), pixels(root, 18))
+    for track, knob, x in (("#273a54", "#a9bbd1", 4), ("#174a76", "#64d4ff", 17),
+                           ("#1e2b3e", "#536982", 4)):
+        pic = Image.new("RGB", (128, 72), CARD)
         draw = ImageDraw.Draw(pic)
-        draw.rounded_rectangle((0,1,63,34),16,fill=track)
-        draw.ellipse((x*2,7,x*2+21,28),fill=knob)
-        images.append(ImageTk.PhotoImage(pic.resize((32,18),Image.Resampling.LANCZOS),master=root))
+        draw.rounded_rectangle((0, 3, 127, 68), 32, fill=track)
+        draw.ellipse((x*4, 14, x*4+43, 57), fill=knob)
+        images.append(ImageTk.PhotoImage(pic.resize(size, Image.Resampling.LANCZOS), master=root))
     root.button_images.extend(images)
     style.element_create("Heat.switch","image",images[0],("disabled",images[2]),("selected",images[1]))
     style.layout("Heat.TCheckbutton",[("Checkbutton.padding",{"sticky":"ew","children":[
-        ("Heat.switch",{"side":"right"}),("Checkbutton.label",{"side":"left"})]})])
+        ("Heat.switch",{"side":"right", "sticky": ""}),("Checkbutton.label",{"side":"left"})]})])
     style.configure("Heat.TCheckbutton",padding=(12,7),font=("Segoe UI",10))
 
 
@@ -178,17 +200,17 @@ class Surface(tk.Canvas):
     def _paint_surface(self, key):
         self._render_job = None
         width, height, top, bottom, edge = key
-        image = surface(width, height, 18, top, bottom, edge,
+        radius = pixels(self, 18)
+        image = surface(width, height, radius, top, bottom, edge,
                         header_height=getattr(self, "header_height", None))
         if isinstance(self.master, GradientCanvas):
             # Tk rysuje tło Canvas także tam, gdzie obraz zaokrąglonej karty jest przezroczysty.
-            side = min(20, width, height)
+            side = min(radius + 4, width, height)
             for x in (0, width - side):
                 for y in (0, height - side):
-                    color = self.master.backdrop_color(self.winfo_x() + x + side // 2,
-                                                       self.winfo_y() + y + side // 2)
-                    corner = Image.new("RGBA", (side, side), color)
-                    corner.alpha_composite(image.crop((x, y, x + side, y + side)))
+                    corner = self.master.backdrop_region(self.winfo_x() + x, self.winfo_y() + y, side, side)
+                    shape = image.crop((x, y, x + side, y + side))
+                    corner.paste(shape, mask=shape.getchannel("A"))
                     image.paste(corner, (x, y))
         self.photo = ImageTk.PhotoImage(image, master=self)
         self.itemconfigure(self.background_id, image=self.photo)
@@ -219,15 +241,16 @@ class Dashboard:
         install_heat_switch(root, ttk.Style(root))
         topbar = tk.Frame(root, bg=HEADER[-1])
         topbar.pack(fill="x")
-        header = GradientCanvas(topbar, HEADER, width=1)
+        header = GradientCanvas(topbar, HEADER, width=1, resampling=Image.Resampling.BILINEAR)
         header.pack(side="left", fill="both", expand=True)
-        brand = header.create_text(65, 10, text="RecognitionSystem", anchor="nw", fill=TEXT,
+        brand_x = pixels(root, 65)
+        brand = header.create_text(brand_x, pixels(root, 10), text="RecognitionSystem", anchor="nw", fill=TEXT,
                                    font=("Segoe UI", 15, "bold"))
-        models = header.create_text(66, header.bbox(brand)[3], text="CNN v3  /  YOLO v1", anchor="nw",
+        models = header.create_text(brand_x + 1, header.bbox(brand)[3], text="CNN v3  /  YOLO v1", anchor="nw",
                                     fill="#b5c8da", font=("Segoe UI", 9))
-        height = header.bbox(models)[3] + 11
+        height = header.bbox(models)[3] + pixels(root, 11)
         header.configure(height=height)
-        header.create_image(37, height//2, image=icon(root, "road", 35, BLUE))
+        header.create_image(pixels(root, 37), height//2, image=icon(root, "road", 35, BLUE))
         tabs = tk.Frame(topbar, bg=topbar["bg"])
         tabs.pack(side="right", padx=(0, 16))
         self.pages, self.buttons, self.tab_lines = {}, {}, {}
