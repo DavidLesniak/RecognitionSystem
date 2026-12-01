@@ -26,7 +26,7 @@ wystarczy wykonać ostatnie polecenie w folderze `RecognitionSystem`. Skrypt
 
 ## Rozpoznawanie znaków
 
-Kliknij **Wczytaj**, wybierz zdjęcie ulicy lub zbliżenie znaku i kliknij **Rozpoznaj znaki**.
+Kliknij **Wczytaj zdjęcie**, wybierz zdjęcie ulicy lub zbliżenie znaku i kliknij **Rozpoznaj znaki**.
 YOLO v1 szuka znaków na zdjęciu. CNN v3 i weryfikator oceniają każdy wykryty
 wycinek. Kliknij ramkę lub miniaturę, aby zobaczyć nazwę znaku, miary CNN
 i pewność detekcji YOLO.
@@ -48,8 +48,8 @@ przewidzianej. Puste komórki mają wartość zero.
 
 ## Edycja zdjęć
 
-Przycisk „Wczytaj” otwiera zdjęcie i pokazuje jego nazwę oraz wymiary.
-Po lewej stronie widać podgląd zdjęcia, a po prawej decyzję modelu i panel „Filtry”.
+Po wczytaniu zdjęcia pod podglądem widać nazwę pliku i wymiary obrazu.
+Po prawej, pod wynikiem rozpoznania, kliknij „Filtry obrazu”, aby rozwinąć ustawienia.
 
 Ustaw jasność, kontrast, nasycenie, gamma, wyostrzanie, odszumianie lub
 lokalną poprawę kontrastu (CLAHE). Podgląd odświeża się automatycznie po krótkiej
@@ -62,7 +62,7 @@ co ułatwia odtworzenie edycji. Zapis jest dostępny po przeliczeniu podglądu.
 
 ## Klasyfikacja i weryfikacja
 
-Wczytaj zdjęcie znaku i kliknij „Rozpoznaj znaki”. Panel „Predykcja modelu”
+Wczytaj zdjęcie znaku i kliknij „Rozpoznaj znaki”. Panel „Wynik rozpoznania”
 pokazuje kod i nazwę znaku, ocenę wiarygodności oraz pewność, margines i entropię
 dla obrazu widocznego w podglądzie. Przy `WARN` lub `REJECT` aplikacja
 pokazuje też drugi najbardziej prawdopodobny znak i jego wynik. Po zmianie

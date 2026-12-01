@@ -18,7 +18,7 @@ prawdopodobieństwa, różnicy między dwoma najwyższymi wynikami i entropii.
 
 1. Uruchom aplikację zgodnie z README i rozpakuj `PTSD_znaki.zip`.
 2. Otwórz zdjęcie i kliknij „Rozpoznaj znaki”. Wynik pojawi się w panelu
-   „Predykcja modelu”, jeśli aplikacja wykryje znak lub rozpozna zbliżenie.
+   „Wynik rozpoznania”. Jeśli wykryto kilka znaków, wybierz ramkę lub miniaturę znaku.
 3. Ustaw jasność na `+15`. Aplikacja odświeży podgląd i wyczyści poprzedni wynik.
 4. Ponów rozpoznawanie. Jeśli edytujesz wycinek wybrany z ramki YOLO, kliknij „Klasyfikuj wycinek”.
 
