@@ -54,6 +54,14 @@ EXPLANATIONS = {
         "Pierwszy widok obejmuje klasy z najczęstszych pomyłek. Wybierz „Wszystkie”, "
         "aby sprawdzić każdą klasę, lub „Przykłady błędów”, aby porównać zdjęcia."
     ),
+    "Mapa Grad-CAM": (
+        "Dla znaku wskazanego przez CNN mapa podświetla fragmenty zdjęcia, które najsilniej "
+        "wspierają to rozpoznanie. Ciepłe, jasne kolory oznaczają silniejsze wsparcie, "
+        "a ciemne — słabsze.\n\n"
+        "Komunikat o braku dodatniego sygnału oznacza, że użyta warstwa nie wskazała "
+        "fragmentu, który dodatnio wspiera ten wynik. Wynik może być błędny nawet przy "
+        "wyraźnej mapie."
+    ),
 }
 
 

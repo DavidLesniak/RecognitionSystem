@@ -328,17 +328,18 @@ class ImageViewer:
         actions = self.dashboard.analysis_panel
         actions.columnconfigure(0, weight=1)
         self.decision_panel = DecisionPanel(actions)
-        self.decision_panel.grid(row=0, column=0, sticky="ew")
-        tk.Frame(actions, bg=LINE, height=1).grid(row=1, column=0, sticky="ew", pady=(10, 9))
+        self.decision_panel.grid(row=0, column=0, columnspan=2, sticky="ew")
+        tk.Frame(actions, bg=LINE, height=1).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 9))
 
         self.filter_toggle = ttk.Button(actions, text="Filtry obrazu", style="Tool.TButton", command=self.toggle_filters,
                                         image=button_icon(root, "filters", 18), compound="left")
-        self.filter_toggle.grid(row=2, column=0, sticky="ew")
+        self.filter_toggle.grid(row=2, column=0, columnspan=2, sticky="ew")
         self.heat_button = ttk.Checkbutton(actions, text="Mapa Grad-CAM", style="Heat.TCheckbutton",
                                           variable=self.show_heat, command=self.toggle_heat, state="disabled")
         self.heat_button.grid(row=3, column=0, sticky="ew", pady=(2, 0))
+        HelpButton(actions, "Mapa Grad-CAM", background=CARD).grid(row=3, column=1, padx=(4, 0), pady=(2, 0))
         self.analysis_progress_slot = tk.Frame(actions, bg=CARD, height=pixels(root, 9))
-        self.analysis_progress_slot.grid(row=4, column=0, sticky="ew", pady=(7, 0))
+        self.analysis_progress_slot.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(7, 0))
         self.analysis_progress_slot.grid_propagate(False)
         self.analysis_progress = ttk.Progressbar(
             self.analysis_progress_slot, mode="indeterminate", style="Analysis.Horizontal.TProgressbar")

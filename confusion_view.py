@@ -164,10 +164,10 @@ def _examples_panel(parent, errors, labels, examples, images):
                  bg=row["bg"], fg=TEXT, font=("Segoe UI", 13, "bold")).pack(side="left")
         count_box = tk.Frame(header, bg="#3b3028", padx=8, pady=3)
         count_box.pack(side="right")
-        tk.Label(count_box, text="Zdjęcia z tą pomyłką", fg="#f0c699", bg=count_box["bg"],
+        tk.Label(count_box, text=f"Liczba takich pomyłek dla znaku {actual}", fg="#f0c699", bg=count_box["bg"],
                  font=("Segoe UI", 9)).pack(side="left")
-        tk.Label(count_box, text=str(count), fg="#ffe2b9", bg=count_box["bg"],
-                 font=("Segoe UI", 12, "bold")).pack(side="left", padx=(7, 0))
+        tk.Label(count_box, text=str(count), fg="#302417", bg="#f0c699", padx=6,
+                 font=("Segoe UI", 12, "bold")).pack(side="left", padx=(9, 0))
         tk.Frame(row, bg="#304454", height=1).grid(row=1, column=0, columnspan=2,
                                                    sticky="ew", pady=(8, 9))
         data = examples.get((actual, predicted))
