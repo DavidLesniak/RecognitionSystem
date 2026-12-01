@@ -7,12 +7,7 @@ import numpy as np
 import tensorflow as tf
 from PIL import Image, ImageOps, ImageTk
 
-if __package__:
-    from .grad_cam import grad_cam
-    from .reguly_weryfikacji_v3 import verify_prediction
-else:
-    from grad_cam import grad_cam
-    from reguly_weryfikacji_v3 import verify_prediction
+from reguly_weryfikacji_v3 import verify_prediction
 
 
 PROJECT_PATH = Path(__file__).resolve().parent
@@ -43,10 +38,33 @@ def predict(model, image_path, conv_layer_index):
     # Model sam skaluje piksele w warstwie Rescaling
     image_batch = np.expand_dims(image_array, axis=0)
 
-    class_index, predictions, heatmap = grad_cam(model, image_batch, conv_layer_index)
+    # Aktywacje ostatniej warstwy splotowej modelu Sequential V3
+    features = tf.convert_to_tensor(image_batch)
+    for layer in model.layers[:conv_layer_index + 1]:
+        features = layer(features, training=False)
+
+    with tf.GradientTape() as tape:
+        tape.watch(features)
+        hidden = features
+        for layer in model.layers[conv_layer_index + 1:-1]:
+            hidden = layer(hidden, training=False)
+
+        # Wynik klasy przed Softmax pozwala obliczyć mapę także przy confidence bliskim 1.
+        output_layer = model.layers[-1]
+        hidden = tf.cast(hidden, output_layer.kernel.dtype)
+        scores = tf.matmul(hidden, output_layer.kernel) + output_layer.bias
+        probabilities = tf.nn.softmax(scores)
+        class_index = tf.argmax(probabilities[0])
+        class_score = tf.gather(scores[0], class_index)
+
+    gradients = tape.gradient(class_score, features)
+    weights = tf.reduce_mean(gradients, axis=(1, 2), keepdims=True)
+    heatmap = tf.nn.relu(tf.reduce_sum(features * weights, axis=-1))[0]
+    heatmap = tf.math.divide_no_nan(heatmap, tf.reduce_max(heatmap)).numpy()
+    predictions = probabilities[0].numpy()
 
     top_two = np.argsort(predictions)[-2:][::-1]
-    predicted_index = int(class_index)
+    predicted_index = int(class_index.numpy())
     confidence = float(predictions[predicted_index])
 
     # Obliczanie margin
@@ -63,17 +81,33 @@ def predict(model, image_path, conv_layer_index):
 
 def show_image(label, path, heatmap=None):
     with Image.open(path) as image:
-        image = image.convert("RGB")
-        if heatmap is not None:
-            mask = Image.fromarray((heatmap * 180).astype("uint8"))
-            mask = mask.resize(image.size, Image.Resampling.BILINEAR)
-            image = Image.composite(Image.new("RGB", image.size, "red"), image, mask)
-        preview = ImageOps.contain(
-            image, (300, 240), Image.Resampling.NEAREST
-        )
+        preview = image.convert("RGB")
+    preview = ImageOps.contain(preview, (300, 240), Image.Resampling.BILINEAR)
+
+    if heatmap is not None and heatmap.any():
+        mask = Image.fromarray(heatmap.astype("float32"))
+        mask = mask.resize(preview.size, Image.Resampling.BILINEAR)
+        values = np.asarray(mask)
+
+        levels = [0.0, 0.25, 0.50, 0.75, 1.0]
+        colors = np.array([
+            [45, 15, 100],    
+            [45, 65, 185],    
+            [20, 200, 190],   
+            [255, 220, 60],   
+            [215, 35, 25],    
+        ])
+        # Zamiana wartości Grad-CAM na kolory i nałożenie ich na zdjęcie
+        channels = []
+        for channel in range(3):
+            channels.append(np.interp(values, levels, colors[:, channel]))
+
+        color_map = np.stack(channels, axis=-1).astype("uint8")
+        overlay = Image.fromarray(color_map)
+        preview = Image.blend(preview, overlay, alpha=0.55)
+
     label.preview = ImageTk.PhotoImage(preview)
     label.configure(image=label.preview)
-
 
 def main():
     # Wczytanie wytrenowanego modelu
@@ -147,7 +181,7 @@ def main():
         )
         show_image(heatmap_photo, image_path, heatmap)
         if heatmap.any():
-            description = "Czerwień wskazuje obszary wspierające wynik tej klasy."
+            description = "Fiolet: słabsze wskazanie. Żółty i czerwony: silniejsze."
         else:
             description = "Brak dodatnich wskazań na mapie."
         heatmap_caption.configure(text=f"{predicted_class} – {description}")
