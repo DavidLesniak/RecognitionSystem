@@ -7,7 +7,12 @@ import numpy as np
 import tensorflow as tf
 from PIL import Image, ImageOps, ImageTk
 
-from reguly_weryfikacji_v3 import verify_prediction
+if __package__:
+    from .grad_cam import grad_cam
+    from .reguly_weryfikacji_v3 import verify_prediction
+else:
+    from grad_cam import grad_cam
+    from reguly_weryfikacji_v3 import verify_prediction
 
 
 PROJECT_PATH = Path(__file__).resolve().parent
@@ -38,33 +43,10 @@ def predict(model, image_path, conv_layer_index):
     # Model sam skaluje piksele w warstwie Rescaling
     image_batch = np.expand_dims(image_array, axis=0)
 
-    # Aktywacje ostatniej warstwy splotowej modelu Sequential V3
-    features = tf.convert_to_tensor(image_batch)
-    for layer in model.layers[:conv_layer_index + 1]:
-        features = layer(features, training=False)
-
-    with tf.GradientTape() as tape:
-        tape.watch(features)
-        hidden = features
-        for layer in model.layers[conv_layer_index + 1:-1]:
-            hidden = layer(hidden, training=False)
-
-        # Wynik klasy przed Softmax pozwala obliczyć mapę także przy confidence bliskim 1.
-        output_layer = model.layers[-1]
-        hidden = tf.cast(hidden, output_layer.kernel.dtype)
-        scores = tf.matmul(hidden, output_layer.kernel) + output_layer.bias
-        probabilities = tf.nn.softmax(scores)
-        class_index = tf.argmax(probabilities[0])
-        class_score = tf.gather(scores[0], class_index)
-
-    gradients = tape.gradient(class_score, features)
-    weights = tf.reduce_mean(gradients, axis=(1, 2), keepdims=True)
-    heatmap = tf.nn.relu(tf.reduce_sum(features * weights, axis=-1))[0]
-    heatmap = tf.math.divide_no_nan(heatmap, tf.reduce_max(heatmap)).numpy()
-    predictions = probabilities[0].numpy()
+    class_index, predictions, heatmap = grad_cam(model, image_batch, conv_layer_index)
 
     top_two = np.argsort(predictions)[-2:][::-1]
-    predicted_index = int(class_index.numpy())
+    predicted_index = int(class_index)
     confidence = float(predictions[predicted_index])
 
     # Obliczanie margin

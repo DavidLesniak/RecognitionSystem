@@ -17,19 +17,20 @@ prawdopodobieństwa, różnicy między dwoma najwyższymi wynikami i entropii.
 ## Sprawdzenie aplikacji na zapisanym modelu
 
 1. Uruchom aplikację zgodnie z README i rozpakuj `PTSD_znaki.zip`.
-2. Otwórz jeden z obrazów poniżej. Kliknij „Klasyfikuj zdjęcie” i odczytaj wynik
-   w panelu „Decyzja modelu”.
+2. Otwórz zdjęcie i kliknij „Rozpoznaj znaki”. Wynik pojawi się w panelu
+   „Predykcja modelu”, jeśli aplikacja wykryje znak lub rozpozna zbliżenie.
 3. Ustaw jasność na `+15`. Aplikacja odświeży podgląd i wyczyści poprzedni wynik.
-4. Po odświeżeniu kliknij „Klasyfikuj zdjęcie” i odczytaj wynik dla aktualnego obrazu.
+4. Ponów rozpoznawanie. Jeśli edytujesz wycinek wybrany z ramki YOLO, kliknij „Klasyfikuj wycinek”.
 
-Przykładowe wyniki z aplikacji w Windows i TensorFlow 2.21.0:
+Wyniki wcześniejszej próby bezpośredniej klasyfikacji wycinków w Windows i TensorFlow 2.21.0:
 
 | Ścieżka w rozpakowanym archiwum | Oryginał | Jasność +15 |
 | --- | --- | --- |
 | `PTSD_znaki/test/A-1/2019_0719_142601_003 0157_0.jpg` | A-1 · 100,0% · ACCEPT | A-1 · 100,0% · ACCEPT |
 | `PTSD_znaki/test/C-9/2019_0809_155001_003 1218_0.jpg` | C-10 · 28,5% · REJECT | D-29 · 50,3% · REJECT |
 
-Wyniki są zaokrąglone tak jak w aplikacji. Przykład C-9 pokazuje predykcję
+W automatycznej analizie te dwie małe próbki (23 × 22 i 31 × 21 px) dały komunikat „Brak rozpoznania”.
+W tabeli wyniki są zaokrąglone tak jak w aplikacji. Przykład C-9 pokazuje predykcję
 niezgodną z etykietą zbioru, którą reguły oznaczyły jako mało wiarygodną.
 
 ## Przekazywanie obrazów z edytora

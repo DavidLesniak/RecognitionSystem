@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import time
 import threading
 import tkinter as tk
@@ -11,9 +12,12 @@ from unittest.mock import patch
 
 import cv2
 import numpy as np
+from PIL import ImageTk
 
 from app import ImageViewer, read_image
+from classifier_adapter import Prediction
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
+from scene_analysis import DetectedSign
 
 
 class ProcessingTests(unittest.TestCase):
@@ -75,6 +79,172 @@ class ProcessingTests(unittest.TestCase):
 
 
 class EditorTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        archive = patch("recognition_history.default_history_path", return_value=Path(directory.name) / "history.sqlite3")
+        archive.start()
+        self.addCleanup(archive.stop)
+
+    def test_archive_survives_restart_but_session_starts_empty(self):
+        prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
+        image = np.full((16, 16, 3), 130, np.uint8)
+        first = ImageViewer(tk.Tk())
+        try:
+            first.dashboard.record("stop.png", prediction, {"decision": "ACCEPT"}, image)
+        finally:
+            first.close()
+        second = ImageViewer(tk.Tk())
+        try:
+            session, archive = second.dashboard.tables
+            self.assertFalse(session.tree.get_children())
+            second.dashboard.show("Historia")
+            items = archive.tree.get_children()
+            self.assertEqual(len(items), 1)
+            item = items[0]
+            self.assertEqual(archive.tree.set(item, "sign"), "B-20")
+            self.assertRegex(archive.tree.set(item, "date"), r"^\d{4}-\d{2}-\d{2}$")
+            self.assertTrue(archive.tree.item(item, "image"))
+        finally:
+            second.close()
+
+    def test_gradcam_tracks_selected_crop_and_reports_empty_map(self):
+        prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
+        assessment = {"decision": "ACCEPT", "margin": 0.98, "entropy": 0.06}
+        root = tk.Tk()
+        viewer = ImageViewer(root)
+        try:
+            root.update()
+            viewer.classifier = SimpleNamespace(class_names=("B-20", "A-7"))
+            viewer.sign_labels = {}
+            viewer.scene = np.full((100, 150, 3), 130, np.uint8)
+            viewer.signs = [DetectedSign((50, 25, 100, 75), 0.9, prediction, assessment)]
+            viewer.refresh_strip()
+            viewer.select_sign(0)
+            root.update_idletasks()
+            viewer.render_preview()
+            root.update()
+
+            self.assertIs(viewer.heat_note.master, viewer.preview)
+            self.assertIs(viewer.heat_legend.master, viewer.preview)
+            self.assertFalse(viewer.heat_note.winfo_manager())
+            self.assertFalse(viewer.heat_legend.winfo_manager())
+            self.assertIs(viewer.heat_button.master, viewer.filter_toggle.master)
+            heat_grid = viewer.heat_button.grid_info()
+            filter_grid = viewer.filter_toggle.grid_info()
+            self.assertEqual(heat_grid["column"], filter_grid["column"])
+            self.assertEqual(abs(heat_grid["row"] - filter_grid["row"]), 1)
+
+            def preview():
+                # Pomijamy ozdobne tło otaczające fotografię.
+                frame = np.array(ImageTk.getimage(viewer.photo))
+                w, h = viewer.preview_size
+                y, x = (frame.shape[0]-h)//2, (frame.shape[1]-w)//2
+                return frame[y:y+h, x:x+w].copy()
+
+            original = preview()
+            viewer.thumbnail_widgets[0].invoke()
+            root.update()
+            self.assertIsNone(viewer.selected_sign)
+            self.assertTrue(viewer.box_toggle.winfo_ismapped())
+            self.assertGreater(viewer.preview_size[0], viewer.preview_size[1])
+            with_boxes = preview()
+            viewer.box_toggle.invoke()
+            self.assertFalse(np.array_equal(with_boxes, preview()))
+            viewer.thumbnail_widgets[1].invoke()
+            root.update_idletasks()
+            viewer.render_preview()
+            root.update()
+            self.assertFalse(viewer.box_toggle.winfo_ismapped())
+            self.assertEqual(viewer.preview_size[0], viewer.preview_size[1])
+            np.testing.assert_array_equal(original, preview())
+            heat = np.array([[0, 0], [1, 0.5]], dtype=np.float32)
+            with patch.object(viewer, 'make_heat', return_value=heat):
+                viewer.heat_button.invoke()
+                deadline = time.monotonic() + 5
+                while viewer.heat_future is not None and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(0.005)
+            self.assertIsNone(viewer.heat_future)
+            root.update()
+            self.assertTrue(viewer.heat_legend.winfo_ismapped())
+            self.assertFalse(viewer.heat_note.winfo_manager())
+            view = preview()
+            h, w = view.shape[:2]
+            self.assertFalse(np.array_equal(original[3*h//4, w//4], view[3*h//4, w//4]))
+            self.assertFalse(np.array_equal(original[h//2, w//2], view[h//2, w//2]))
+            viewer.heat_button.invoke()
+            root.update()
+            self.assertFalse(viewer.heat_legend.winfo_manager())
+            self.assertFalse(viewer.heat_note.winfo_manager())
+            np.testing.assert_array_equal(original, preview())
+            viewer.heatmap = np.zeros_like(heat)
+            viewer.heat_button.invoke()
+            root.update()
+            self.assertTrue(viewer.heat_note.winfo_ismapped())
+            self.assertIn("Rozpoznano B-20", viewer.heat_note["text"])
+            self.assertIn("dodatnim wpływie", viewer.heat_note["text"])
+            self.assertFalse(viewer.heat_legend.winfo_manager())
+            np.testing.assert_array_equal(original, preview())
+            viewer.heat_button.invoke()
+            root.update()
+            self.assertFalse(viewer.heat_note.winfo_manager())
+            np.testing.assert_array_equal(original, preview())
+            viewer.clear_classification()
+            viewer.applied_settings = EditSettings(brightness=40)
+            viewer.result = apply_adjustments(viewer.image, viewer.applied_settings)
+            viewer.render_preview()
+            edited = preview()
+            self.assertGreater(int(edited[h//2, w//4, 0]), int(original[h//2, w//4, 0]))
+            self.assertGreater(int(edited[h//2, w//2, 0]), int(original[h//2, w//2, 0]))
+        finally:
+            viewer.close()
+
+    def test_one_action_routes_closeup_scene_and_no_result(self):
+        prediction = Prediction(0, "B-20", 0.99, (0.99, 0.01))
+        assessment = {"decision": "ACCEPT", "margin": 0.98, "entropy": 0.06}
+        box = DetectedSign((5, 6, 31, 33), 0.9, prediction, assessment)
+        closeup = DetectedSign((0, 0, 64, 48), None, prediction, assessment, "closeup")
+        root = tk.Tk()
+        root.withdraw()
+        viewer = ImageViewer(root)
+        viewer.classifier = SimpleNamespace(class_names=("B-20", "A-7"))
+        viewer.sign_labels = {"B-20": "STOP"}
+        try:
+            with TemporaryDirectory() as directory:
+                path = Path(directory) / "test.png"
+                cv2.imwrite(str(path), np.zeros((48, 64, 3), np.uint8))
+                with patch("app.filedialog.askopenfilename", return_value=str(path)), patch.object(
+                    viewer.scene_analyzer, "analyze", side_effect=([closeup], [box], [])
+                ):
+                    for stage in ("closeup", "scene", "empty"):
+                        viewer.open_button.invoke()
+                        self.assertEqual(viewer.classify_button.cget("text"), "Rozpoznaj znaki")
+                        self.assertIsNone(viewer.current_prediction)
+                        viewer.classify_button.invoke()
+                        self.assertTrue(viewer.classify_button.instate(["disabled"]))
+                        deadline = time.monotonic() + 5
+                        while viewer.scene_future is not None and time.monotonic() < deadline:
+                            root.update()
+                            time.sleep(0.005)
+                        self.assertIsNone(viewer.scene_future)
+                        if stage == "closeup":
+                            self.assertEqual(viewer.current_prediction, prediction)
+                            self.assertIn("cały kadr", viewer.decision_panel.detail.cget("text"))
+                            self.assertEqual(viewer.signs, [])
+                        elif stage == "scene":
+                            self.assertEqual(viewer.selected_sign, 0)
+                            self.assertEqual(viewer.signs, [box])
+                            self.assertEqual(viewer.image.shape[:2], (27, 26))
+                        else:
+                            self.assertIsNone(viewer.current_prediction)
+                            self.assertFalse(viewer.signs)
+                            self.assertEqual(viewer.decision_panel.title["text"], "Brak rozpoznania")
+                            self.assertTrue(viewer.heat_button.instate(["disabled"]))
+                    self.assertEqual(len(viewer.dashboard.tables[0].tree.get_children()), 2)
+        finally:
+            viewer.close()
+
     def test_visible_window_settles_and_allows_save(self):
         root = tk.Tk()
         viewer = ImageViewer(root)

@@ -1,0 +1,7 @@
+actual,predicted,sample_file,sample_source,reference_file,reference_source
+B-33,B-18,B-33--B-18.jpg,PTSD_znaki/test/B-33/2019_0809_155001_003 0597_0.jpg,reference-B-18.jpg,PTSD_znaki/test/B-18/2019_0814_162326_004 1618_0.jpg
+B-25,B-26,B-25--B-26.jpg,PTSD_znaki/test/B-25/2019_0719_142601_003 2013_0.jpg,reference-B-26.jpg,PTSD_znaki/test/B-26/2019_0719_150032_004 0138_0.jpg
+A-6b,A-6a,A-6b--A-6a.jpg,PTSD_znaki/test/A-6b/2019_0815_090538_005 0492_0.jpg,reference-A-6a.jpg,PTSD_znaki/test/A-6a/2019_0714_142630_003 004_0.jpg
+B-33,B-21,B-33--B-21.jpg,PTSD_znaki/test/B-33/2019_0719_150032_004 1195_0.jpg,reference-B-21.jpg,PTSD_znaki/test/B-21/2019_0714_142630_003 087_0.jpg
+C-10,D-3,C-10--D-3.jpg,PTSD_znaki/test/C-10/2019_0719_142601_003 1862_mirrored_0.jpg,reference-D-3.jpg,PTSD_znaki/test/D-3/2019_0809_155001_003 0190_0.jpg
+B-27,B-34,B-27--B-34.jpg,PTSD_znaki/test/B-27/2019_0719_142601_003 1873_0.jpg,reference-B-34.jpg,PTSD_znaki/test/B-34/2019_0719_142601_003 1183_0.jpg
