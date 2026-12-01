@@ -126,6 +126,30 @@ class SceneTests(unittest.TestCase):
         cv2.rectangle(information, (80, 70), (240, 110), (20, 20, 20), -1)
         self.assertTrue(looks_like_sign_closeup(information))
 
+    def test_darkened_coloured_closeup_is_normalized_for_geometry_only(self):
+        scene = np.full((300, 340, 3), 60, dtype=np.uint8)
+        cv2.rectangle(scene, (18, 15), (322, 285), (190, 75, 20), -1)
+        cv2.rectangle(scene, (110, 65), (230, 235), (225, 225, 225), -1)
+        gamma_lut = np.round(
+            255 * (np.arange(256) / 255.0) ** 3).astype(np.uint8)
+
+        self.assertTrue(looks_like_sign_closeup(cv2.LUT(scene, gamma_lut)))
+
+    def test_large_light_board_may_have_irregular_bright_background_connection(self):
+        scene = np.full((260, 600, 3), (180, 110, 45), dtype=np.uint8)
+        cv2.rectangle(scene, (18, 18), (582, 250), (225, 225, 225), -1)
+        cv2.rectangle(scene, (35, 35), (565, 233), (245, 245, 245), -1)
+        cv2.rectangle(scene, (190, 85), (410, 165), (25, 25, 25), -1)
+        # Jasne tło połączone z tarczą psuje kolistość konturu HSV.
+        cv2.fillPoly(scene, [np.array([[18, 18], [150, 0], [300, 18]])],
+                     (245, 245, 245))
+        self.assertTrue(looks_like_sign_closeup(scene))
+
+    def test_large_light_region_without_internal_marking_is_not_a_closeup(self):
+        scene = np.full((260, 600, 3), (180, 110, 45), dtype=np.uint8)
+        cv2.rectangle(scene, (18, 18), (582, 250), (245, 245, 245), -1)
+        self.assertFalse(looks_like_sign_closeup(scene))
+
     def test_tiny_but_marked_closeup_is_not_rejected_by_size_alone(self):
         scene = np.zeros((22, 24, 3), dtype=np.uint8)
         cv2.circle(scene, (12, 11), 10, (0, 0, 220), -1)

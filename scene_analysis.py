@@ -48,6 +48,14 @@ def looks_like_sign_closeup(scene):
         image = scene
     height, width = image.shape[:2]
     image_area = height * width
+    # Edycja gamma może mocno przyciemnić podgląd, mimo że barwa i geometria
+    # tarczy nadal są czytelne. Rozjaśniamy tylko kopię używaną przez tę
+    # heurystykę; klasyfikator nadal dostaje niezmieniony obraz użytkownika.
+    value_p90 = float(np.percentile(np.max(image, axis=2), 90))
+    dark_input = 0 < value_p90 < 150
+    if dark_input:
+        image = cv2.convertScaleAbs(
+            image, alpha=min(4.0, 220.0 / value_p90))
     hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
 
     red = (cv2.inRange(hsv, (0, 100, 70), (12, 255, 255))
@@ -58,22 +66,28 @@ def looks_like_sign_closeup(scene):
     dark = cv2.inRange(hsv, (0, 0, 0), (179, 255, 60))
     strong_colours = red | blue | yellow
     candidates = (
-        (red, white | dark | blue | yellow, 1.8, 0.55),
-        (blue, white | dark | red | yellow, 1.8, 0.55),
-        (yellow, white | dark | red | blue, 1.8, 0.55),
+        (red, white | dark | blue | yellow, 1.8, 0.55, False),
+        (blue, white | dark | red | yellow, 1.8, 0.55, False),
+        (yellow, white | dark | red | blue, 1.8, 0.55, False),
         # Prostokątne tablice mogą mieć jasne tło z ciemnym lub kolorowym symbolem.
-        (white, dark | strong_colours, 3.5, 0.35),
+        (white, dark | strong_colours, 3.5, 0.35, True),
     )
     kernel_size = max(3, int(min(height, width) * 0.01) // 2 * 2 + 1)
     close_kernel = cv2.getStructuringElement(
         cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     open_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    clean_kernel_size = max(
+        3, round(min(height, width) * 0.027) // 2 * 2 + 1)
+    clean_kernel = cv2.getStructuringElement(
+        cv2.MORPH_ELLIPSE, (clean_kernel_size, clean_kernel_size))
 
-    for mask, contrast_mask, max_aspect, min_circularity in candidates:
+    for mask, contrast_mask, max_aspect, min_circularity, light_board in candidates:
         # Na małym wycinku filtr 3 px może usunąć obwódkę lub symbol.
         if min(height, width) >= 64:
             mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, close_kernel)
-            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, open_kernel)
+            mask = cv2.morphologyEx(
+                mask, cv2.MORPH_OPEN,
+                clean_kernel if dark_input or light_board else open_kernel)
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL,
                                        cv2.CHAIN_APPROX_SIMPLE)
         for contour in contours:
