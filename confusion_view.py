@@ -6,6 +6,7 @@ from PIL import Image, ImageTk
 from classifier_adapter import V3_CLASSES, load_sign_labels
 from history_view import install_history_styles
 from metric_help import HelpButton
+from ui_display import pixels
 
 PANEL, SURFACE, TEXT, DIM = "#172331", "#101c2b", "#edf5fc", "#9fb1c1"
 ACCENT, AMBER = "#65b5ff", "#d79a5b"
@@ -154,33 +155,36 @@ def _examples_panel(parent, errors, labels, examples, images):
     rows.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
     canvas.bind("<Configure>", lambda e: canvas.itemconfigure(item, width=e.width))
     for rank, (count, actual, predicted) in enumerate(errors, 1):
-        row = tk.Frame(rows, name=f"confusion_{rank}", bg="#182a3b", padx=10, pady=8)
-        row.pack(fill="x", pady=(0, 6))
-        row.columnconfigure(0, weight=1, uniform="example")
-        row.columnconfigure(1, weight=1, uniform="example")
-        tk.Label(row, text=f"#{rank}   {count} ×  {actual} → {predicted}", bg="#182a3b",
-                 fg=AMBER, font=("Segoe UI", 12, "bold")).grid(row=0, column=0,
-                                                                 columnspan=2, sticky="w")
+        row = tk.Frame(rows, name=f"confusion_{rank}", bg="#182a3b", padx=14, pady=10)
+        row.pack(fill="x", pady=(0, 7))
+        row.columnconfigure((0, 1), weight=1, uniform="example")
+        header = tk.Frame(row, bg=row["bg"])
+        header.grid(row=0, column=0, columnspan=2, sticky="ew")
+        tk.Label(header, text=f"Model wskazał {predicted} zamiast {actual}",
+                 bg=row["bg"], fg=TEXT, font=("Segoe UI", 13, "bold")).pack(side="left")
+        count_box = tk.Frame(header, bg="#3b3028", padx=8, pady=3)
+        count_box.pack(side="right")
+        tk.Label(count_box, text="Zdjęcia z tą pomyłką", fg="#f0c699", bg=count_box["bg"],
+                 font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(count_box, text=str(count), fg="#ffe2b9", bg=count_box["bg"],
+                 font=("Segoe UI", 12, "bold")).pack(side="left", padx=(7, 0))
+        tk.Frame(row, bg="#304454", height=1).grid(row=1, column=0, columnspan=2,
+                                                   sticky="ew", pady=(8, 9))
         data = examples.get((actual, predicted))
         if not data:
-            tk.Label(row, text="Zdjęcia dla tej pary są niedostępne.", bg="#182a3b", fg=DIM).grid(row=1)
+            tk.Label(row, text="Zdjęcia dla tej pary są niedostępne.", bg=row["bg"],
+                     fg=DIM).grid(row=2, column=0, columnspan=2, sticky="w")
             continue
-        sample = _photo(data["sample"], (92, 68), images)
-        reference = _photo(data["reference"], (68, 68), images)
-        _image_cell(row, sample,
-                    f"BŁĘDNIE ROZPOZNANE ZDJĘCIE\nRzeczywisty: {actual} — "
-                    f"{labels.get(actual, 'Brak opisu')}\nCNN: {predicted}", 0)
-        _image_cell(row, reference,
-                    f"INNE, POPRAWNIE ROZPOZNANE ZDJĘCIE\n{predicted} — "
-                    f"{labels.get(predicted, 'Brak opisu')}\nCNN: {predicted}", 1)
-        name = str(data["source"]).replace("\\", "/").rsplit("/", 1)[-1]
-        reference_name = str(data["reference_source"]).replace("\\", "/").rsplit("/", 1)[-1]
-        confidence = f"{data['confidence']:.1%}".replace(".", ",")
-        reference_confidence = f"{data['reference_confidence']:.1%}".replace(".", ",")
-        tk.Label(row, text=f"Błąd: {name} ({confidence})   ·   Referencja: "
-                           f"{reference_name} ({reference_confidence})",
-                 bg="#182a3b", fg=DIM, font=("Segoe UI", 8)).grid(row=2, column=0,
-                                                                   columnspan=2, sticky="w")
+        bounds = pixels(row, 88), pixels(row, 70)
+        for column, (role, code, picture, source, confidence) in enumerate((
+            ("Przykład pomyłki", actual, data["sample"], data["source"], data["confidence"]),
+            ("Przykład poprawnego rozpoznania", predicted, data["reference"],
+             data["reference_source"], data["reference_confidence"]),
+        )):
+            photo = _photo(picture, bounds, images)
+            filename = str(source).replace("\\", "/").rsplit("/", 1)[-1]
+            _image_cell(row, column, photo, bounds, role, code, labels.get(code, ""),
+                        predicted, confidence, filename)
     def wheel(event):
         canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
         return "break"
@@ -201,12 +205,29 @@ def _photo(path, bounds, images):
     return photo
 
 
-def _image_cell(parent, photo, text, column):
-    cell = tk.Frame(parent, bg="#182a3b")
-    cell.grid(row=1, column=column, sticky="ew", pady=6)
-    tk.Label(cell, image=photo, bg="#0c1621", width=100, height=74).pack(side="left")
-    tk.Label(cell, text=text, bg="#182a3b", fg=TEXT, justify="left", anchor="w",
-             font=("Segoe UI", 8, "bold"), wraplength=130).pack(side="left", padx=8)
+def _image_cell(parent, column, photo, bounds, role, code, name, predicted, confidence, filename):
+    cell = tk.Frame(parent, bg=parent["bg"])
+    cell.grid(row=2, column=column, sticky="nsew", padx=(0, 12) if column == 0 else (12, 0))
+    cell.columnconfigure(1, weight=1)
+    tk.Label(cell, image=photo, bg="#0c1621", width=bounds[0], height=bounds[1],
+             bd=0).grid(row=0, column=0, sticky="nw", padx=(0, 10))
+    detail = tk.Frame(cell, bg=cell["bg"])
+    detail.grid(row=0, column=1, sticky="nsew")
+    score = f"{confidence:.1%}".replace(".", ",")
+    lines = (
+        (role, AMBER if column == 0 else "#93cbb5", 9, "normal"),
+        (f"{code} · {name}" if name else code, TEXT, 11, "bold"),
+        (f"Wskazanie modelu: {predicted} ({score})", TEXT, 9, "normal"),
+        (filename, DIM, 8, "normal"),
+    )
+    for text, color, size, weight in lines:
+        tk.Label(detail, text=text, width=1, justify="left", anchor="w", bg=cell["bg"],
+                 fg=color, font=("Segoe UI", size, weight)).pack(fill="x")
+
+    def fit_text(event):
+        for line in detail.winfo_children():
+            line.configure(wraplength=max(1, event.width - 4))
+    detail.bind("<Configure>", fit_text)
 
 
 def _matrix(parent, all_codes, matrix, shown_codes):
