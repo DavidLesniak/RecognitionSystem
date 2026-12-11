@@ -8,8 +8,9 @@ from reguly_weryfikacji_v3 import verify_prediction
 
 
 PROJECT_PATH = Path(__file__).resolve().parent
-DATASET_PATH = PROJECT_PATH / "PTSD_znaki_zbalansowane"
-MODEL_PATH = PROJECT_PATH / "best_cnn_znaki_v3.keras"
+ROOT_PATH = PROJECT_PATH.parent.parent
+DATASET_PATH = ROOT_PATH / "PTSD_znaki_zbalansowane"
+MODEL_PATH = ROOT_PATH / "modul_CNN" / "model_cnn_gotowy" / "v3" / "znaki" / "best_cnn_znaki_v3.keras"
 TRAIN_PATH = DATASET_PATH / "train"
 TEST_PATH = DATASET_PATH / "test"
 OUTPUT_PATH = PROJECT_PATH / "wyniki_testu_v3.csv"
@@ -91,7 +92,7 @@ with OUTPUT_PATH.open(
             probabilities_batch, labels.numpy(), strict=True
         ):
 
-            image_path = Path(file_paths[total]).relative_to(PROJECT_PATH)
+            image_path = Path(file_paths[total]).relative_to(ROOT_PATH)
 
             predicted_index = int(np.argmax(probabilities))
             true_index = int(true_index)
