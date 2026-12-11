@@ -6,8 +6,9 @@ import tensorflow as tf
 
 
 project_dir = Path(__file__).resolve().parent
-train_dir = project_dir / "PTSD_znaki_zbalansowane" / "train"
-model_path = project_dir / "best_cnn_znaki_v3.keras"
+root_dir = project_dir.parent.parent
+train_dir = root_dir / "PTSD_znaki_zbalansowane" / "train"
+model_path = root_dir / "modul_CNN" / "model_cnn_gotowy" / "v3" / "znaki" / "best_cnn_znaki_v3.keras"
 output_path = project_dir / "wyniki_walidacji_v3.csv"
 
 # Podział jak w treningu V3, z mniejszą partią do pracy na CPU.
