@@ -5,14 +5,15 @@ import numpy as np
 import tensorflow as tf
 
 project_path = Path(__file__).resolve().parent
+root_path = project_path.parent.parent
 
 # Wczytanie wytrenowanego modelu
 model = tf.keras.models.load_model(
-    project_path / "best_cnn_znaki_v3.keras",
+    root_path / "modul_CNN" / "model_cnn_gotowy" / "v3" / "znaki" / "best_cnn_znaki_v3.keras",
     compile=False
 )
 
-dataset_path = project_path / "PTSD_znaki_zbalansowane"
+dataset_path = root_path / "PTSD_znaki_zbalansowane"
 
 # Odczytanie klas w takiej samej kolejności jak podczas treningu
 train_path = dataset_path / "train"
@@ -78,7 +79,7 @@ entropy = float(
 
 # Wyświetlenie wyniku
 print("\n--- PIERWSZA PREDYKCJA V3 ---")
-print("Zdjęcie:", image_path.relative_to(project_path))
+print("Zdjęcie:", image_path.relative_to(root_path))
 print("Prawdziwa klasa:", true_class, "–", sign_names[true_class])
 print("Klasa przewidziana:", predicted_class, "–", sign_names[predicted_class])
 print(f"Confidence: {confidence:.8f}")
