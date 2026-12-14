@@ -1,6 +1,6 @@
 # Weryfikacja predykcji znaków drogowych – CNN V3
 
-[README całego projektu](../../README.md) · [Spis wersji modułu](../README.md) · [Instrukcja V2](../v2/readme.md)
+[README całego projektu](../../README.md) · [Spis wersji modułu](../README.md) · [V2 – wersja archiwalna](../v2/readme.md)
 
 **Ta instrukcja jest przeznaczona również dla osoby, która pobrała projekt pierwszy raz na nowym komputerze.** Nie zakłada zainstalowanego Pythona, Gita, bibliotek ani rozpakowanej bazy zdjęć.
 
