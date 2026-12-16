@@ -1,0 +1,12 @@
+{
+    "image_size": [
+        160,
+        160
+    ],
+    "batch_size": 128,
+    "seed": 13,
+    "epochs": 1000,
+    "model": "cnn_znaki_v5",
+    "test_accuracy": "95.51%",
+    "test_loss": "0.2104"
+}
