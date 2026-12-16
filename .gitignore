@@ -8,6 +8,9 @@ modul_YOLO/model_yolo_gotowy/v1/weights/epoch*
 modul_YOLO/model_yolo_gotowy/v1.1/weights/epoch*
 modul_zbiory_danych/*
 modul_zip/*
+modul_CNN/model_cnn_gotowy/v5/*/*.keras
+modul_CNN/model_cnn_gotowy/v6/*/*.keras
+modul_CNN/model_cnn_gotowy/v7/*.keras
 
 # Rozszerzenia zdjec
 *.png
