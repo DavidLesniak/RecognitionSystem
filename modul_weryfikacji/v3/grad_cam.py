@@ -26,7 +26,12 @@ def grad_cam(model, image_batch, conv_layer_index=None):
 
     gradients = tf.cast(tape.gradient(class_score, features), tf.float32)
     features = tf.cast(features, tf.float32)
-    weights = tf.reduce_mean(gradients, axis=(1, 2), keepdims=True)
+    positive_gradients = tf.nn.relu(gradients)
+    feature_sum = tf.reduce_sum(features, axis=(1, 2), keepdims=True)
+    alpha = 1.0 / (2.0 + feature_sum * positive_gradients)
+    weights = tf.reduce_sum(
+        alpha * positive_gradients, axis=(1, 2), keepdims=True
+    )
     heatmap = tf.nn.relu(tf.reduce_sum(features * weights, axis=-1))[0]
     heatmap = tf.math.divide_no_nan(heatmap, tf.reduce_max(heatmap)).numpy()
     predictions = probabilities[0].numpy()
