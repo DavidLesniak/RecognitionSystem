@@ -5,6 +5,16 @@ PTSD_znaki_zbalansowane/
 PTSD_seria/
 TROBP12k_ujecia/
 modul_YOLO/model_yolo_gotowy/v1/weights/epoch*
+modul_zbiory_danych/*
+modul_zip/*
+
+# Rozszerzenia zdjec
+*.png
+*.jpg
+*.jpeg
+
+# Linux metadata
+.directory
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
