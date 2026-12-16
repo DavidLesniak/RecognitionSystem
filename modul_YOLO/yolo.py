@@ -5,19 +5,19 @@ import torch
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
-save_dir = os.path.join(os.getcwd(), 'model_yolo_gotowy/', 'v1')
+save_dir = os.path.join(os.getcwd(), 'model_yolo_gotowy', 'v2')
 
 def train_start():
     print('************************************************************ START ************************************************************')
-    model = YOLO('yolo26s.pt')
+    model = YOLO('yolo26m.pt')
     model.train(
         data='signs_1class.yaml',
         epochs=60,
         imgsz=1280,
-        batch=8,
+        batch=-1,
         device=0,
         amp=True,
-        workers=8,
+        workers=6,
         cache=False,
         compile=False,
         mosaic=0.7,
@@ -26,7 +26,8 @@ def train_start():
         plots=True,
         project=".",
         name=save_dir,
-        exist_ok=True
+        exist_ok=True,
+        optimizer='auto'
     )
 
 def train_resume():
