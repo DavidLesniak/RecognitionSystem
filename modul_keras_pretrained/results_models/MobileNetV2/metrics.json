@@ -1,0 +1,12 @@
+{
+  "model": "MobileNetV2",
+  "test_accuracy": 0.957205644228545,
+  "test_macro_f1": 0.9319975306514324,
+  "test_weighted_f1": 0.9571977834366395,
+  "test_macro_precision": 0.9296913491936621,
+  "test_macro_recall": 0.9418895980052754,
+  "best_val_accuracy": 0.9706987142562866,
+  "latency_batch1_ms": 51.35621702000208,
+  "params_total": 2380960,
+  "train_time_sec": 207.4690210209992
+}
