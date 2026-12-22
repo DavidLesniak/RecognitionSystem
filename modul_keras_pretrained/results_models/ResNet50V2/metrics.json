@@ -1,0 +1,12 @@
+{
+  "model": "ResNet50V2",
+  "test_accuracy": 0.9738607448531112,
+  "test_macro_f1": 0.9461532810236228,
+  "test_weighted_f1": 0.9735892463001726,
+  "test_macro_precision": 0.946301193073302,
+  "test_macro_recall": 0.9525728286422132,
+  "best_val_accuracy": 0.9819684624671936,
+  "latency_batch1_ms": 78.03155744000833,
+  "params_total": 23761504,
+  "train_time_sec": 267.58501832799993
+}
