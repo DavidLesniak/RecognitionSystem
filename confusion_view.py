@@ -1,9 +1,9 @@
-"""Czytelna macierz pomyłek i prawdziwe przykłady błędów CNN v3."""
+"""Macierz pomyłek i dostępne przykłady błędów CNN."""
 import csv
 import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
-from classifier_adapter import V3_CLASSES, load_sign_labels
+from classifier_adapter import V7_CLASSES, load_sign_labels
 from history_view import install_history_styles
 from metric_help import HelpButton
 from ui_display import pixels
@@ -26,7 +26,7 @@ def build_confusion_view(parent, codes, matrix, examples=None):
         raise ValueError("Macierz pomyłek nie może zawierać liczb ujemnych.")
     examples = examples or {}
     try:
-        labels = load_sign_labels(V3_CLASSES.with_name("etykiety_znaki.csv"))
+        labels = load_sign_labels(V7_CLASSES.with_name("etykiety_znaki.csv"))
     except (OSError, ValueError, csv.Error):
         labels = {}
     errors = sorted(((values[r][c], codes[r], codes[c]) for r in range(len(codes))

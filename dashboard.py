@@ -246,7 +246,7 @@ class Dashboard:
         brand_x = pixels(root, 65)
         brand = header.create_text(brand_x, pixels(root, 10), text="RecognitionSystem", anchor="nw", fill=TEXT,
                                    font=("Segoe UI", 15, "bold"))
-        models = header.create_text(brand_x + 1, header.bbox(brand)[3], text="CNN v3  /  YOLO v1", anchor="nw",
+        models = header.create_text(brand_x + 1, header.bbox(brand)[3], text="CNN v7  /  YOLO v1", anchor="nw",
                                     fill="#b5c8da", font=("Segoe UI", 9))
         height = header.bbox(models)[3] + pixels(root, 11)
         header.configure(height=height)

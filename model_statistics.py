@@ -1,65 +1,41 @@
-"""Macierz pomyłek CNN v3 na rzeczywistych wycinkach bez filtrów."""
-import csv
-import gzip
+"""Macierz pomyłek CNN v7 ze zbioru testowego."""
 import tkinter as tk
-from pathlib import Path
 
-from classifier_adapter import V3_CLASSES, load_class_names
+from classifier_adapter import V7_CLASSES, load_class_names
 from confusion_view import build_confusion_view
 from metric_help import HelpButton
 from ui_background import GradientCanvas
 from ui_icons import icon
 
 
-RESULTS = Path(__file__).resolve().parent / "docs/filter-evaluation/pelny-test/predykcje.csv.gz"
-EXAMPLE_IMAGES = Path(__file__).resolve().parent / "docs/statistics-samples"
-EXAMPLE_MANIFEST = EXAMPLE_IMAGES / "manifest.csv"
+RESULTS = V7_CLASSES.with_name("confusion_matrix_cnn_znaki_v7.txt")
 
 
 def _read_predictions():
-    classes = load_class_names(V3_CLASSES)
-    indices = {code: index for index, code in enumerate(classes)}
-    matrix = [[0] * len(classes) for _ in classes]
-    records = {}
-    with gzip.open(RESULTS, "rt", encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream):
-            if row["filter"] == "Bez filtra" and row["condition"] == "real":
-                matrix[indices[row["expected"]]][indices[row["predicted"]]] += 1
-                records[(row["expected"], row["predicted"], row["image"])] = float(row["confidence"])
-    return classes, matrix, records
+    classes = load_class_names(V7_CLASSES)
+    lines = RESULTS.read_text(encoding="utf-8-sig").splitlines()
+    header = next(line.split() for line in lines if line.startswith("KLASA"))
+    if header[1:-1] != list(classes):
+        raise ValueError("Kolejność klas macierzy v7 jest niezgodna z modelem.")
+    rows = {parts[0]: parts[1:] for line in lines
+            if (parts := line.split()) and parts[0] in classes}
+    matrix = []
+    for code in classes:
+        values = rows[code]
+        if len(values) != len(classes) + 1:
+            raise ValueError("Nieprawidłowy wiersz macierzy v7.")
+        matrix.append([int(value) for value in values[:-1]])
+    return classes, matrix
 
 
 def read_statistics():
-    classes, matrix, records = _read_predictions()
-    examples = {}
-    if not EXAMPLE_MANIFEST.is_file():
-        return classes, matrix, examples
-    with EXAMPLE_MANIFEST.open(encoding="utf-8-sig", newline="") as stream:
-        for item in csv.DictReader(stream):
-            sample_key = (item["actual"], item["predicted"], item["sample_source"])
-            reference_key = (item["predicted"], item["predicted"], item["reference_source"])
-            sample_path = EXAMPLE_IMAGES / item["sample_file"]
-            reference_path = EXAMPLE_IMAGES / item["reference_file"]
-            # Po zmianie zbioru pokazujemy wyłącznie zdjęcia zgodne z aktualnymi predykcjami.
-            if (sample_key not in records or reference_key not in records
-                    or not sample_path.is_file() or not reference_path.is_file()):
-                continue
-            examples[(item["actual"], item["predicted"])] = {
-                "sample": sample_path,
-                "reference": reference_path,
-                "source": item["sample_source"],
-                "confidence": records[sample_key],
-                "reference_source": item["reference_source"],
-                "reference_confidence": records[reference_key],
-            }
-    return classes, matrix, examples
+    classes, matrix = _read_predictions()
+    # Macierz v7 nie zawiera ścieżek zdjęć ani pewności predykcji.
+    return classes, matrix, {}
 
 
 def read_matrix():
-    """Zachowuje dotychczasowe API używane przez testy i narzędzia."""
-    classes, matrix, _ = _read_predictions()
-    return classes, matrix
-
+    return _read_predictions()
 
 def build_statistics(parent):
     codes, matrix, examples = read_statistics()
@@ -86,8 +62,8 @@ def build_statistics(parent):
     title = header.create_text(16, 10, text="Skuteczność rozpoznawania",
                                anchor="nw", fill="#f3f8ff", font=("Segoe UI", 18, "bold"))
     subtitle_y = header.bbox(title)[3] + 2
-    subtitle = header.create_text(17, subtitle_y, text=f"CNN v3   ·   Zbiór testowy PTSD   ·   "
-                                  f"{len(codes)} klasy   ·   Zdjęcia bez filtrów", anchor="nw",
+    subtitle = header.create_text(17, subtitle_y, text=f"CNN v7   ·   Zbiór testowy PTSD   ·   "
+                                  f"{len(codes)} klas", anchor="nw",
                                   fill="#c6d9e7", font=("Segoe UI", 10))
     cards_top = header.bbox(subtitle)[3] + 10
     for column, (name, value, glyph, color) in enumerate(metrics):

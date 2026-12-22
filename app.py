@@ -17,9 +17,9 @@ from dashboard import Dashboard, label, round_preview, BG, CARD, LINE, DIM
 from metric_help import HelpButton
 from heatmap_view import heat_colors, overlay_heat
 from scene_analysis import SceneAnalyzer
-from classifier_adapter import ClassifierAdapter, V3_MODEL, load_sign_labels
+from classifier_adapter import ClassifierAdapter, V7_MODEL, load_sign_labels
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
-from modul_weryfikacji.v3.ocena_predykcji_v3 import evaluate_prediction
+from prediction_assessment import evaluate_prediction
 
 
 DECISION_COLORS = {
@@ -28,7 +28,7 @@ DECISION_COLORS = {
     "REJECT": ("#402c32", "#ffafb4"),
 }
 NO_PREDICTION = "Wczytaj zdjęcie, a następnie kliknij „Rozpoznaj znaki”."
-SIGN_LABELS_PATH = V3_MODEL.with_name("etykiety_znaki.csv")
+SIGN_LABELS_PATH = V7_MODEL.with_name("etykiety_znaki.csv")
 WORKSPACE = BG
 SURFACE = CARD
 INK = "#edf5fc"
@@ -442,7 +442,7 @@ class ImageViewer:
         self.render_preview()
 
     def make_heat(self, image, prediction):
-        from modul_weryfikacji.v3.grad_cam import grad_cam
+        from grad_cam import grad_cam
         batch = self.classifier.prepare(image, self.classifier.image_size)
         index, _, heat = grad_cam(self.classifier.model, batch)
         if index != prediction.class_index:
@@ -487,7 +487,7 @@ class ImageViewer:
     def classify_image(self, image):
         if self.classifier is None:
             self.sign_labels = load_sign_labels(SIGN_LABELS_PATH)
-            self.classifier = ClassifierAdapter.from_v3()
+            self.classifier = ClassifierAdapter.from_v7()
         prediction = self.classifier.predict(image)
         assessment = evaluate_prediction(prediction.probabilities)
         return prediction, assessment

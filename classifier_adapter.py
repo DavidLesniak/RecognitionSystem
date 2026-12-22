@@ -4,22 +4,45 @@ import argparse
 import csv
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 import numpy as np
 from PIL import Image
 
 
-DEFAULT_MODEL = (
+V7_MODEL = (
     Path(__file__).resolve().parent
-    / 'modul_CNN' / 'model_cnn_gotowy' / 'v2' / 'traffic_classifier_v2.keras'
+    / 'modul_CNN' / 'model_cnn_gotowy' / 'v7' / 'CNN_v7.keras'
 )
-V3_MODEL = (
-    Path(__file__).resolve().parent
-    / 'modul_CNN' / 'model_cnn_gotowy' / 'v3' / 'znaki' / 'best_cnn_znaki_v3.keras'
-)
-V3_CLASSES = V3_MODEL.with_name('class_names.json')
+V7_CLASSES = V7_MODEL.with_name('class_names.json')
+DEFAULT_MODEL = V7_MODEL
+# Zachowane dla odtwarzania zapisanych analiz v3 w docs/filter-evaluation.
+V3_MODEL = (Path(__file__).resolve().parent / "modul_CNN" / "model_cnn_gotowy"
+            / "v3" / "znaki" / "best_cnn_znaki_v3.keras")
+V3_CLASSES = V3_MODEL.with_name("class_names.json")
+
+
+def ensure_v7_model():
+    """Odtwórz plik Keras z dwóch części archiwum, jeśli go brakuje."""
+    if V7_MODEL.is_file():
+        return V7_MODEL
+    parts = V7_MODEL.parent / "CNN_7 ZIP"
+    with TemporaryDirectory(dir=V7_MODEL.parent) as temporary:
+        archive = Path(temporary) / "model.zip"
+        with archive.open("wb") as target:
+            for name in ("CNN_v7.keras.001", "CNN_v7.keras.002"):
+                with (parts / name).open("rb") as source:
+                    shutil.copyfileobj(source, target)
+        extracted = Path(temporary) / "CNN_v7.keras"
+        with ZipFile(archive) as source, source.open("CNN_v7.keras") as member:
+            with extracted.open("wb") as target:
+                shutil.copyfileobj(member, target)
+        os.replace(extracted, V7_MODEL)
+    return V7_MODEL
 
 
 def inspect_model_input(path):
@@ -63,7 +86,7 @@ def to_rgb(image_bgr):
     return np.ascontiguousarray(image_bgr[:, :, ::-1])
 
 
-def prepare_v3_image(image_bgr, image_size):
+def prepare_cnn_image(image_bgr, image_size):
     from tensorflow.image import resize
 
     # Warstwa Rescaling w modelu wykonuje dzielenie przez 255.
@@ -120,8 +143,12 @@ class ClassifierAdapter:
         return cls(load_model(model_path, compile=False), names, prepare)
 
     @classmethod
+    def from_v7(cls):
+        return cls.from_files(ensure_v7_model(), V7_CLASSES, prepare=prepare_cnn_image)
+
+    @classmethod
     def from_v3(cls):
-        return cls.from_files(V3_MODEL, V3_CLASSES, prepare=prepare_v3_image)
+        return cls.from_files(V3_MODEL, V3_CLASSES, prepare=prepare_cnn_image)
 
     def predict(self, image_bgr):
         batch = self.prepare(image_bgr, self.image_size)
@@ -147,7 +174,8 @@ if __name__ == '__main__':
     parser.add_argument('--model', type=Path, default=DEFAULT_MODEL)
     args = parser.parse_args()
     from app import read_image
-    size = inspect_model_input(args.model)
+    model_path = ensure_v7_model() if args.model == V7_MODEL else args.model
+    size = inspect_model_input(model_path)
     batch = prepare_image(read_image(args.image), size)
     print(f'Model: {args.model.name}')
     print(f'Wejście: {batch.shape}, typ: {batch.dtype}, kanały: RGB')
