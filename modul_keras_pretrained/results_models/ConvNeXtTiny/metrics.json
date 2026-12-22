@@ -1,0 +1,12 @@
+{
+  "model": "ConvNeXtTiny",
+  "test_accuracy": 0.943557714550081,
+  "test_macro_f1": 0.9129018391473623,
+  "test_weighted_f1": 0.9426928375675218,
+  "test_macro_precision": 0.9172028305369935,
+  "test_macro_recall": 0.9211053461407719,
+  "best_val_accuracy": 0.9601803421974182,
+  "latency_batch1_ms": 817.9661756199857,
+  "params_total": 27893952,
+  "train_time_sec": 583.3096616719995
+}
