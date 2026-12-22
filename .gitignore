@@ -11,6 +11,7 @@ modul_zip/*
 modul_CNN/model_cnn_gotowy/v5/*/*.keras
 modul_CNN/model_cnn_gotowy/v6/*/*.keras
 modul_CNN/model_cnn_gotowy/v7/*.keras
+modul_CNN/model_cnn_gotowy/v7/PTSD_znaki_v7
 
 # Rozszerzenia zdjec
 *.png
