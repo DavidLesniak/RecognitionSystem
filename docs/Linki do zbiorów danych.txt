@@ -1,7 +1,8 @@
-Apache 2.0  orginal_kaggle_ChrisKJM_Polish_Traffic_Signs_Dataset                        https://www.kaggle.com/datasets/chriskjm/polish-traffic-signs-dataset/data?select=classification
-DbCL v1.0   orginal_kaggle_Kasia12345_polish_traffic_signs_dataset                      https://www.kaggle.com/datasets/kasia12345/polish-traffic-signs-dataset
-Apache 2.0  orginal_kaggle_Mikołaj_Kołek_Traffic_Road_Object_Detection_Polish_12k       https://www.kaggle.com/datasets/mikoajkoek/traffic-road-object-detection-polish-12k
-MIT         orginal_kaggle_slownik1_Polish_traffic_signs                                https://www.kaggle.com/datasets/slownik1/polish-traffic-sign
-CC BY 4.0   orginal_roboflow_test_Polish_Road_Signs_V2_Computer_Vision_Dataset          https://universe.roboflow.com/test-7roro/polish-road-signs-v2
-CC BY 4.0   orginal_roboflow_test_Polish_Road_Signs_V3_Computer_Vision_Dataset_yolov8   https://universe.roboflow.com/test-7roro/polish-road-signs-v3
-Apache 2.0  orginal_kaggle_Mikołaj_Kołek_Traffic_Road_Object_Detection_Polish_12k       https://www.kaggle.com/datasets/mikoajkoek/traffic-road-object-detection-polish-12k
+Apache 2.0      orginal_kaggle_ChrisKJM_Polish_Traffic_Signs_Dataset                        https://www.kaggle.com/datasets/chriskjm/polish-traffic-signs-dataset/data?select=classification
+DbCL v1.0       orginal_kaggle_Kasia12345_polish_traffic_signs_dataset                      https://www.kaggle.com/datasets/kasia12345/polish-traffic-signs-dataset
+Apache 2.0      orginal_kaggle_Mikołaj_Kołek_Traffic_Road_Object_Detection_Polish_12k       https://www.kaggle.com/datasets/mikoajkoek/traffic-road-object-detection-polish-12k
+MIT             orginal_kaggle_slownik1_Polish_traffic_signs                                https://www.kaggle.com/datasets/slownik1/polish-traffic-sign
+CC BY 4.0       orginal_roboflow_test_Polish_Road_Signs_V2_Computer_Vision_Dataset          https://universe.roboflow.com/test-7roro/polish-road-signs-v2
+CC BY 4.0       orginal_roboflow_test_Polish_Road_Signs_V3_Computer_Vision_Dataset_yolov8   https://universe.roboflow.com/test-7roro/polish-road-signs-v3
+Apache 2.0      orginal_kaggle_Mikołaj_Kołek_Traffic_Road_Object_Detection_Polish_12k       https://www.kaggle.com/datasets/mikoajkoek/traffic-road-object-detection-polish-12k
+Public Domain   Road signs of Poland                                                        https://commons.wikimedia.org/wiki/Road_signs_of_Poland
