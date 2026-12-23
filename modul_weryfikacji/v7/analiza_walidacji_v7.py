@@ -4,10 +4,8 @@ from pathlib import Path
 import numpy as np
 import tensorflow as tf
 
-
 project_path = Path(__file__).resolve().parent
 root_path = project_path.parent.parent
-train_path = root_path / "modul_CNN" / "model_cnn_gotowy" / "v7" / "PTSD_znaki_v7 ZIP" / "PTSD_znaki_v7" / "train"
 val_path = root_path / "modul_CNN" / "model_cnn_gotowy" / "v7" / "PTSD_znaki_v7 ZIP" / "PTSD_znaki_v7" / "val"
 model_path = root_path / "modul_CNN" / "model_cnn_gotowy" / "v7" / "CNN_7 ZIP" / "CNN_v7.keras"
 output_path = project_path / "wyniki_walidacji_v7.csv"
@@ -17,6 +15,7 @@ validation_dataset = tf.keras.utils.image_dataset_from_directory(
     seed=13,
     image_size=(160, 160),
     batch_size=32,
+    shuffle=False,
 )
 class_names = validation_dataset.class_names
 
