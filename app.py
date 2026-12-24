@@ -442,7 +442,7 @@ class ImageViewer:
         self.render_preview()
 
     def make_heat(self, image, prediction):
-        from grad_cam import grad_cam
+        from modul_weryfikacji.v3.grad_cam import grad_cam
         batch = self.classifier.prepare(image, self.classifier.image_size)
         index, _, heat = grad_cam(self.classifier.model, batch)
         if index != prediction.class_index:
