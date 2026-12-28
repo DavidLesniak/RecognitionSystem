@@ -1,0 +1,13 @@
+RecognitionSystem 1.0.0  |  Windows 11 x64  |  CPU
+
+Rozpakuj cały ZIP. Zachowaj katalog _internal obok RecognitionSystem.exe.
+Uruchom RecognitionSystem.exe. Pierwsze rozpoznanie wczytuje modele.
+
+Zdjęcie: Wczytaj zdjęcie → Demo\02-B-20.jpg → Rozpoznaj znaki.
+Przykład awaryjnego YOLO v1: Demo\07-D-42.jpg.
+ACCEPT, WARN i REJECT opisują wiarygodność klasyfikacji. Model może się pomylić.
+
+Historia i miniatury: %LOCALAPPDATA%\RecognitionSystem\history.sqlite3
+Zapisz wynik: obraz PNG oraz ustawienia JSON we wskazanym przez Ciebie miejscu.
+Źródła zdjęć: Demo\Zrodla.txt
+Kod wersji: https://github.com/DavidLesniak/RecognitionSystem/tree/v1.0.0

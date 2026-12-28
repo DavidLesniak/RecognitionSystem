@@ -2,6 +2,13 @@
 
 Kliknij „Wczytaj zdjęcie”, wybierz plik i kliknij „Rozpoznaj znaki”.
 
+W wydaniu 1.0.0 zdjęcia 02-B-20 i 03-D-1 dały B-20 i D-1 z YOLO v3.
+Na zdjęciu 06-C-12 awaryjny YOLO v1 dał A-7 i D-6, pominął C-12.
+Na [07-D-42.jpg](07-D-42.jpg) v1 odzyskał D-42 po trzech pustych próbach v3.
+Każdy z tych wyników otrzymał ACCEPT. To próba funkcjonalna na czterech zdjęciach.
+
+## Wcześniejsza wersja aplikacji
+
 | Zdjęcie | Wynik próby z zapisanymi wagami YOLO v1 i CNN v3 |
 | --- | --- |
 | [Rondo w Strzegomiu](06-C-12.jpg) | W widoku „Całość” widać pięć ramek. Kliknij miniaturę „C-12”, aby zobaczyć wycinek ze znakiem i włączyć „Mapa Grad-CAM”. |
@@ -29,6 +36,8 @@ Fotografie przedstawiono w zmniejszonej wersji. Zbliżenie znaku STOP pochodzi z
 - Aw58, [Znak B - 20 (stop) przy DK 5 (w głębi wjazd do Przedwojowa) - 2025.08.27.jpg](https://commons.wikimedia.org/wiki/File:Znak_B_-_20_%28stop%29_przy_DK_5_%28w_g%C5%82%C4%99bi_wjazd_do_Przedwojowa%29_-_2025.08.27.jpg). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0).
 
 - Aw58, [Znak drogowy D-1 (2023.07.02.).jpg](https://commons.wikimedia.org/wiki/File:Znak_drogowy_D-1_%282023.07.02.%29.jpg). [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0).
+
+- Grzegorz W. Tężycki, [Okrzeja ~23szvgbv.jpg](https://commons.wikimedia.org/wiki/File:Okrzeja_~23szvgbv.jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). Zmniejszona wersja [07-D-42.jpg](07-D-42.jpg).
 
 ## Wcześniejsze etapy projektu
 

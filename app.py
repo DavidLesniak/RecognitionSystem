@@ -17,6 +17,7 @@ from dashboard import Dashboard, label, round_preview, BG, CARD, LINE, DIM
 from metric_help import HelpButton
 from heatmap_view import heat_colors, overlay_heat
 from scene_analysis import SceneAnalyzer
+from version import VERSION
 from classifier_adapter import ClassifierAdapter, V7_MODEL, load_sign_labels
 from image_processing import EditSettings, apply_adjustments, experiment_metadata, save_experiment
 from prediction_assessment import evaluate_prediction
@@ -203,7 +204,7 @@ class ImageViewer:
         self.edit_job = None
         self.resetting = False
         self.last_observed_settings = None
-        root.title("RecognitionSystem — rozpoznawanie znaków drogowych")
+        root.title(f"RecognitionSystem {VERSION} — rozpoznawanie znaków drogowych")
         screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
         width = min(screen_w - 24, 1360, max(900, round(screen_w * 0.71)))
         height = min(screen_h - 76, 900, max(680, round(screen_h * 0.83)))

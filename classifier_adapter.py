@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -30,6 +31,8 @@ def ensure_v7_model():
     """Odtwórz plik Keras z dwóch części archiwum, jeśli go brakuje."""
     if V7_MODEL.is_file():
         return V7_MODEL
+    if getattr(sys, "frozen", False):
+        raise FileNotFoundError("Brak modelu CNN v7. Rozpakuj ponownie całe archiwum aplikacji.")
     parts = V7_MODEL.parent / "CNN_7 ZIP"
     with TemporaryDirectory(dir=V7_MODEL.parent) as temporary:
         archive = Path(temporary) / "model.zip"
