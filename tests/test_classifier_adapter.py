@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from classifier_adapter import (DEFAULT_MODEL, ClassifierAdapter, inspect_model_input,
+from classifier_adapter import (ensure_v7_model, ClassifierAdapter, inspect_model_input,
                                 load_class_names, prepare_image)
 
 
@@ -22,7 +22,7 @@ class ExampleModel:
 
 class AdapterTests(unittest.TestCase):
     def test_saved_model_shape(self):
-        self.assertEqual(inspect_model_input(DEFAULT_MODEL), (64, 64))
+        self.assertEqual(inspect_model_input(ensure_v7_model()), (160, 160))
 
     def test_rgb_batch_and_original_unchanged(self):
         image = np.full((20, 30, 3), (10, 40, 255), dtype=np.uint8)

@@ -576,8 +576,8 @@ class ImageViewer:
             return
         if not signs:
             self.decision_panel.show_message(
-                "YOLO nie wykrył znaku, a zdjęcie nie spełniło kryteriów zbliżenia. "
-                "Klasyfikator CNN nie dostał kadru do oceny.", "Brak rozpoznania")
+                "Brak ramki po analizie YOLO v3 i weryfikacji wyników v1. "
+                "Zdjęcie nie spełniło kryteriów zbliżenia.", "Brak rozpoznania")
             return
         if signs[0].source == "closeup":
             sign = signs[0]
@@ -690,7 +690,7 @@ class ImageViewer:
         self.set_editor_image(crop, crop, EditSettings())
         self.display_prediction(sign.prediction, sign.assessment)
         self.status.set(f"Wycinek {index + 1} z {len(self.signs)} · {right-left} × {bottom-top} px"
-                        f" · pewność detekcji YOLO {sign.confidence:.1%}".replace(".", ","))
+                        f" · YOLO {sign.detector_version} · pewność detekcji {sign.confidence:.1%}".replace(".", ","))
 
     def reset(self):
         if self.image is None or self.future is not None:

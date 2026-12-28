@@ -5,8 +5,10 @@ from unittest.mock import Mock
 import cv2
 import numpy as np
 
+from classifier_adapter import V7_CLASSES, load_class_names
 from model_statistics import read_matrix
-from scene_analysis import SceneAnalyzer, crop_bounds, looks_like_sign_closeup
+from scene_analysis import (SceneAnalyzer, crop_bounds, looks_like_sign_closeup,
+                            prepare_fallback_scene)
 
 
 class SceneTests(unittest.TestCase):
@@ -22,6 +24,8 @@ class SceneTests(unittest.TestCase):
         analyzer = SceneAnalyzer()
         analyzer.detector = Mock()
         analyzer.detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
+        analyzer.backup_detector = Mock()
+        analyzer.backup_detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
         def classify(crop):
             self.assertFalse(np.shares_memory(crop, scene))
             return int(crop[0, 0, 0]), "verified"
@@ -36,9 +40,66 @@ class SceneTests(unittest.TestCase):
         analyzer.detector = Mock()
         boxes = SimpleNamespace(xyxy=np.empty((0, 4)), conf=np.array([]))
         analyzer.detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
+        analyzer.backup_detector = Mock()
+        analyzer.backup_detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
         classify = Mock()
         self.assertEqual(analyzer.analyze(np.zeros((10, 10, 3)), classify), [])
         classify.assert_not_called()
+
+    def test_second_padding_scale_recovers_after_only_small_detections(self):
+        scene = np.zeros((1794, 1000, 3), dtype=np.uint8)
+        target_box = (100, 200, 600, 700)
+        _, scale, offset_x, offset_y = prepare_fallback_scene(
+            scene, content_height=0.50)
+        canvas_box = [
+            offset_x + target_box[0] * scale,
+            offset_y + target_box[1] * scale,
+            offset_x + target_box[2] * scale,
+            offset_y + target_box[3] * scale,
+        ]
+        empty = [SimpleNamespace(
+            boxes=SimpleNamespace(xyxy=np.empty((0, 4)), conf=np.array([])))]
+        small = [SimpleNamespace(boxes=SimpleNamespace(
+            xyxy=np.array([[10, 10, 20, 20]], dtype=float),
+            conf=np.array([0.6])))]
+        recovered = [SimpleNamespace(boxes=SimpleNamespace(
+            xyxy=np.array([canvas_box]), conf=np.array([0.9])))]
+
+        analyzer = SceneAnalyzer()
+        analyzer.detector = Mock()
+        analyzer.detector.predict.side_effect = [small, empty, recovered]
+        classify = Mock(return_value=("D-18", "verified"))
+
+        signs = analyzer.analyze(scene, classify)
+
+        self.assertEqual(analyzer.detector.predict.call_count, 3)
+        self.assertEqual([sign.box for sign in signs],
+                         [(10, 10, 20, 20), target_box])
+        self.assertEqual([sign.confidence for sign in signs], [0.6, 0.9])
+
+    def test_second_padding_scale_stops_after_large_detection(self):
+        scene = np.zeros((1794, 1000, 3), dtype=np.uint8)
+        target_box = (100, 200, 600, 700)
+        _, scale, offset_x, offset_y = prepare_fallback_scene(scene)
+        canvas_box = [
+            offset_x + target_box[0] * scale,
+            offset_y + target_box[1] * scale,
+            offset_x + target_box[2] * scale,
+            offset_y + target_box[3] * scale,
+        ]
+        empty = [SimpleNamespace(
+            boxes=SimpleNamespace(xyxy=np.empty((0, 4)), conf=np.array([])))]
+        detected = [SimpleNamespace(boxes=SimpleNamespace(
+            xyxy=np.array([canvas_box]), conf=np.array([0.9])))]
+
+        analyzer = SceneAnalyzer()
+        analyzer.detector = Mock()
+        analyzer.detector.predict.side_effect = [empty, detected]
+
+        signs = analyzer.analyze(scene, Mock(return_value=("D-18", "verified")))
+
+        self.assertEqual(analyzer.detector.predict.call_count, 2)
+        self.assertEqual([sign.box for sign in signs], [target_box])
 
     def test_large_central_sign_uses_tentative_whole_image_fallback(self):
         scene = np.zeros((240, 320, 3), dtype=np.uint8)
@@ -54,6 +115,8 @@ class SceneTests(unittest.TestCase):
         analyzer.detector = Mock()
         boxes = SimpleNamespace(xyxy=np.empty((0, 4)), conf=np.array([]))
         analyzer.detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
+        analyzer.backup_detector = Mock()
+        analyzer.backup_detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
         classify = Mock(return_value=("B-20", "tentative"))
 
         signs = analyzer.analyze(scene, classify)
@@ -75,6 +138,8 @@ class SceneTests(unittest.TestCase):
         analyzer.detector = Mock()
         boxes = SimpleNamespace(xyxy=np.empty((0, 4)), conf=np.array([]))
         analyzer.detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
+        analyzer.backup_detector = Mock()
+        analyzer.backup_detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
         classify = Mock()
 
         self.assertEqual(analyzer.analyze(scene, classify), [])
@@ -88,6 +153,8 @@ class SceneTests(unittest.TestCase):
         boxes = SimpleNamespace(xyxy=np.array([[50, 50, 150, 150]]),
                                 conf=np.array([0.75]))
         analyzer.detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
+        analyzer.backup_detector = Mock()
+        analyzer.backup_detector.predict.return_value = [SimpleNamespace(boxes=boxes)]
         classify = Mock(return_value=("C-13", "verified"))
 
         signs = analyzer.analyze(scene, classify)
@@ -162,5 +229,5 @@ class SceneTests(unittest.TestCase):
 
     def test_statistics_use_only_originals(self):
         codes, matrix = read_matrix()
-        self.assertEqual(len(codes), 94)
-        self.assertEqual(sum(map(sum, matrix)), 4298)
+        self.assertEqual(codes, load_class_names(V7_CLASSES))
+        self.assertEqual(sum(map(sum, matrix)), 4323)

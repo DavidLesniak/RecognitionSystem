@@ -6,7 +6,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-WEIGHTS = Path(__file__).resolve().parent / "modul_YOLO/model_yolo_gotowy/v1/weights/best.pt"
+MODELS = Path(__file__).resolve().parent / "modul_YOLO/model_yolo_gotowy"
+WEIGHTS = MODELS / "v3/weights/best.pt"
+BACKUP_WEIGHTS = MODELS / "v1/weights/best.pt"
+FALLBACK_CANVAS = (1103, 897)
+FALLBACK_CONTENT_HEIGHT = 0.63
+SECONDARY_FALLBACK_CONTENT_HEIGHT = 0.50
+SMALL_DETECTION_SIZE = 64
 
 
 @dataclass
@@ -16,6 +22,7 @@ class DetectedSign:
     prediction: object
     assessment: object
     source: str = "yolo"
+    detector_version: str | None = "v3"
 
 
 def crop_bounds(coords, width, height):
@@ -27,6 +34,39 @@ def crop_bounds(coords, width, height):
     if right > left and bottom > top:
         return left, top, right, bottom
     return None
+
+
+def box_iou(first, second):
+    left = max(first[0], second[0])
+    top = max(first[1], second[1])
+    right = min(first[2], second[2])
+    bottom = min(first[3], second[3])
+    intersection = max(0, right - left) * max(0, bottom - top)
+    area_first = max(0, first[2] - first[0]) * max(0, first[3] - first[1])
+    area_second = max(0, second[2] - second[0]) * max(0, second[3] - second[1])
+    union = area_first + area_second - intersection
+    return intersection / union if union else 0
+
+
+def prepare_fallback_scene(scene, content_height=FALLBACK_CONTENT_HEIGHT):
+    """Zmniejsz zdjęcie na białym płótnie; zwróć skalę i przesunięcie."""
+    height, width = scene.shape[:2]
+    canvas_width, canvas_height = FALLBACK_CANVAS
+    scale = min(
+        content_height * canvas_height / height,
+        0.9 * canvas_width / width,
+        1.0,
+    )
+    resized_width = max(1, round(width * scale))
+    resized_height = max(1, round(height * scale))
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+    resized = cv2.resize(scene, (resized_width, resized_height),
+                         interpolation=interpolation)
+    canvas = np.full((canvas_height, canvas_width, 3), 255, dtype=np.uint8)
+    left = (canvas_width - resized_width) // 2
+    top = (canvas_height - resized_height) // 2
+    canvas[top:top + resized_height, left:left + resized_width] = resized
+    return canvas, scale, left, top
 
 
 def looks_like_sign_closeup(scene):
@@ -135,26 +175,78 @@ def looks_like_sign_closeup(scene):
     return False
 
 
+def load_detector(weights):
+    if not weights.is_file():
+        raise FileNotFoundError(f"Brak wag YOLO {weights.parents[1].name}. Rozpakuj ponownie całe archiwum.")
+    from ultralytics import YOLO
+    return YOLO(str(weights))
+
+
+def predict_boxes(detector, image):
+    result, = detector.predict(image, imgsz=960, conf=0.25, device="cpu", verbose=False)
+    return zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist())
+
+
+def detect_with_padding(detector, scene):
+    """Zachowaj ramki z wcześniejszych skal. IoU licz przed zaokrągleniem."""
+    height, width = scene.shape[:2]
+    detections = [(coords, score) for coords, score in predict_boxes(detector, scene)
+                  if crop_bounds(coords, width, height) is not None]
+    for fraction in (FALLBACK_CONTENT_HEIGHT, SECONDARY_FALLBACK_CONTENT_HEIGHT):
+        if any(max(r - x, b - y) >= SMALL_DETECTION_SIZE for (x, y, r, b), _ in detections):
+            break
+        canvas, scale, dx, dy = prepare_fallback_scene(scene, fraction)
+        for (x, y, r, b), score in predict_boxes(detector, canvas):
+            mapped = ((x - dx) / scale, (y - dy) / scale, (r - dx) / scale, (b - dy) / scale)
+            if (crop_bounds(mapped, width, height) is not None
+                    and not any(box_iou(mapped, other) > 0.5 for other, _ in detections)):
+                detections.append((mapped, score))
+    return sorted((crop_bounds(coords, width, height), score) for coords, score in detections)
+
+
+def verified_backup(scene, boxes, classify):
+    """Wariant empty: tylko po pustym v3, w kolejności pewności v1."""
+    height, width = scene.shape[:2]
+    selected = []
+    for box, score in sorted(boxes, key=lambda item: -item[1]):
+        if any(box_iou(box, sign.box) >= 0.30 for sign in selected):
+            continue
+        x, y, r, b = box
+        prediction, assessment = classify(scene[y:b, x:r].copy())
+        if assessment["decision"] != "ACCEPT":
+            continue
+        dx = max(1, round(0.08 * (r - x)))
+        dy = max(1, round(0.08 * (b - y)))
+        wide = scene[max(0, y-dy):min(height, b+dy), max(0, x-dx):min(width, r+dx)]
+        second, check = classify(wide.copy())
+        if check["decision"] == "ACCEPT" and second.class_name == prediction.class_name:
+            selected.append(DetectedSign(box, score, prediction, assessment, detector_version="v1"))
+    return selected
+
+
 class SceneAnalyzer:
     def __init__(self):
         self.detector = None
+        self.backup_detector = None
 
     def analyze(self, scene, classify):
         if self.detector is None:
-            from ultralytics import YOLO
-            self.detector = YOLO(str(WEIGHTS))
-        result, = self.detector.predict(scene, imgsz=1280, verbose=False)
-        height, width = scene.shape[:2]
-        signs = []
-        for coords, confidence in zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist()):
-            box = crop_bounds(coords, width, height)
-            if box is None:
-                continue
-            left, top, right, bottom = box
-            prediction, assessment = classify(scene[top:bottom, left:right].copy())
-            signs.append(DetectedSign(box, confidence, prediction, assessment))
+            self.detector = load_detector(WEIGHTS)
+        primary = detect_with_padding(self.detector, scene)
+        if primary:
+            signs = []
+            for box, score in primary:
+                x, y, r, b = box
+                prediction, assessment = classify(scene[y:b, x:r].copy())
+                signs.append(DetectedSign(box, score, prediction, assessment))
+            return signs
+
+        if self.backup_detector is None:
+            self.backup_detector = load_detector(BACKUP_WEIGHTS)
+        signs = verified_backup(scene, detect_with_padding(self.backup_detector, scene), classify)
         if not signs and looks_like_sign_closeup(scene):
+            height, width = scene.shape[:2]
             prediction, assessment = classify(scene.copy())
-            signs.append(DetectedSign((0, 0, width, height), None, prediction,
-                                      assessment, source="closeup"))
-        return sorted(signs, key=lambda sign: sign.box[:2])
+            signs.append(DetectedSign((0, 0, width, height), None, prediction, assessment,
+                                      source="closeup", detector_version=None))
+        return signs
