@@ -1,6 +1,7 @@
 import tensorflow as tf
 
-
+# Uproszczony wariant Grad-CAM++ (ważenie dodatnich gradientów czynnikiem alpha)
+# dla modelu Sequential z warstwą Conv2D i końcową warstwą Dense.
 def grad_cam(model, image_batch, conv_layer_index=None):
     if conv_layer_index is None:
         conv_layer_index = max(i for i, layer in enumerate(model.layers)
